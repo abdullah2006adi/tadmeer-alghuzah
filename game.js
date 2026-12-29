@@ -733,7 +733,7 @@ const Assets = {
   init() { this.loader = new THREE.GLTFLoader(); this.loader.setMeshoptDecoder(THREE.MeshoptDecoder); },
   async get(name, type) {
     for (let k = 0; ; k++) {
-      try { const r = await fetch('assets/' + name + '?v=2612291040'); if (!r.ok) throw new Error(r.status); return await r[type || 'arrayBuffer'](); }
+      try { const r = await fetch('assets/' + name + '?v=2612292104'); if (!r.ok) throw new Error(r.status); return await r[type || 'arrayBuffer'](); }
       catch (e) { if (k >= 2) throw new Error('تعذّر تنزيل ملفات اللعبة، تأكد من الاتصال ثم أعد المحاولة'); await new Promise((s) => setTimeout(s, 700 * (k + 1))); }
     }
   },

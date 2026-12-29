@@ -22,9 +22,9 @@ def sunvis(sc,p,n,k=4):
     for j in range(k):d=SUN+r.normal(size=3)*.005;d/=np.linalg.norm(d);o=p[nd]+n[nd]*.02+SUN*.01;out[nd]+=~sc.intersects_any(o,np.repeat(d[None],len(o),0))
     return out/k
 def sharpen(c,s=.8,k=.45):return np.clip(c+(c-cv2.GaussianBlur(c,(0,0),s))*k,0,None)
-if 'sheets' in WHAT:
+if any(w.startswith('sheets') for w in WHAT):
     import bake;sc=scene()
-    for s in(0,1,2):
+    for s in([int(w[-1]) for w in WHAT if w[:-1]=='sheets'] or(0,1,2)):
         T=np.load(f'sheet{s}.npy').astype(np.float32);h=S//2;XY=bake.XY/2;PO=np.zeros((h,h,3),np.float32);NO=np.zeros((h,h,3),np.float32);GO=np.full((h,h),-1,np.int16);bake.rast(XY,bake.SH,bake.P,bake.N,bake.cg[bake.c],s,PO,NO,GO);m=GO>=0;NO/=np.linalg.norm(NO,axis=2)[...,None]+1e-9;A=np.zeros((h,h),np.float32);A[m]=sunvis(sc,PO[m],NO[m],3);j=distance_transform_edt(~m,return_distances=False,return_indices=True);A=A[j[0],j[1]];say('sun',s,A.mean());A=cv2.resize(A,(S,S),interpolation=cv2.INTER_LINEAR);sv(enc(sharpen(T)),A,f'sheet{s}',80,(2048,2048),40,78)
 if 'ground' in WHAT:
     # two pictures of the ground: a sharp one around the player, a coarse one for everything

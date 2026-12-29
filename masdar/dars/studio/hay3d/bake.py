@@ -38,14 +38,14 @@ def scene(show):
     return SC[k]
 def cam(v):
     d=np.array(v['dir']);r=np.cross(d,[0,1,0]);r/=np.linalg.norm(r);return np.array(v['pos']),d,r,np.cross(r,d)
-MEAN={}
+MEAN={};ONLY=[int(x) for x in sys.argv[2:] if x.isdigit()] or[0,1,2]
 def main(src,out,POW=14):
     F={}
     for f in glob.glob(src+'/*.exr'):F[os.path.basename(f)[:-4]]=f
     idx={};cnt={}
     for v in V:i=cnt.get(v['cls'],0);cnt[v['cls']]=i+1;v['file']=F.get(f"{v['cls']}_PathTracer_{i:04d}")
     dens={};[dens.setdefault(k['group'],[]).append(k['dens']*K[i]) for i,k in enumerate(CH) if K[i]>0]
-    for s in range(3):
+    for s in ONLY:
         PO=np.zeros((S,S,3),np.float32);NO=np.zeros((S,S,3),np.float32);GO=np.full((S,S),-1,np.int16);rast(XY,SH,P,N,cg[c],s,PO,NO,GO);NO/=np.linalg.norm(NO,axis=2)[...,None]+1e-9;ys,xs=np.nonzero(GO>=0);p=PO[ys,xs];nn=NO[ys,xs];g=GO[ys,xs];say('sheet',s,'texels',len(ys))
         C=np.zeros((len(ys),3),np.float32);Wt=np.zeros(len(ys),np.float32);C2=np.zeros_like(C);W2=np.zeros(len(ys),np.float32)
         for v in V:
@@ -82,4 +82,6 @@ def borrow(out):
         src=MEAN[r][Y_:Y_+H_,X:X+W_].astype(np.float32);t=cv2.resize(cv2.GaussianBlur(src,(0,0),1.2),(w+4,h+4),interpolation=cv2.INTER_AREA);MEAN[s][max(0,y-2):y+h+2,max(0,x-2):x+w+2]=t[max(0,2-y):,max(0,2-x):][:S-max(0,y-2),:S-max(0,x-2)]*.85
     for s in(0,1,2):np.save(f'{out}/sheet{s}.npy',MEAN[s].astype(np.float16))
     say('borrowed',len(D.get('FIXC',{})))
-if __name__=='__main__':main(sys.argv[1],'/home/claude/town');borrow('/home/claude/town')
+if __name__=='__main__':
+    main(sys.argv[1],'/home/claude/town')
+    if len(ONLY)==3:borrow('/home/claude/town')
