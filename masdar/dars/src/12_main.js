@@ -2,7 +2,7 @@
 const inLesson = window.parent !== window;
 const post = (m) => { if (inLesson) window.parent.postMessage(Object.assign({ qannas: 1 }, m), '*'); };
 const Game = {
-  state: 'loading', testMode: /[?&]test/.test(location.search), level: LEVELS[store.get('lvl', 'easy')] ? store.get('lvl', 'easy') : 'easy', slowK: 1, slowT: 0, rounds: [], k: -1, first: 0, res: [], elapsed: 0, required: 0, endT: 0,
+  state: 'loading', testMode: /[?&]test/.test(location.search), level: (() => { const q = /[?&]lvl=(\w+)/.exec(location.search), k = q ? q[1] : store.get('lvl', 'easy'); return LEVELS[k] ? k : 'easy'; })(), slowK: 1, slowT: 0, rounds: [], k: -1, first: 0, res: [], elapsed: 0, required: 0, endT: 0,
   quality: (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 'medium' : 'high',
   get diff() { return LEVELS[this.level]; },
   inPlay() { return this.state === 'playing'; },
@@ -92,7 +92,7 @@ const Game = {
     window.addEventListener('resize', () => this.resize());
     Player.reset(); Weapons.setup(); this.resize(); Player.applyCamera(this.camera, 0.016);
     // تجهيز المجسمات في بطاقة الرسوم قبل البدء فلا تتقطع الصورة عند ظهور أول طائرة
-    this.setQuestions(DEMO); const warm = Planes.spawn(this.rounds[0]); warm.pos.set(0, 9, -14); warm.group.position.copy(warm.pos); this.warm(); this.render(); FX.clear(); Planes.reset(); HUD.reset(); this.rounds = [];
+    this.setQuestions(DEMO); const warm = Planes.spawn(this.rounds[0]); warm.pos.set(0, 9, -14); warm.group.position.copy(warm.pos); this.warm(); await this.prebuild(); this.render(); FX.clear(); Planes.reset(); HUD.reset(); this.rounds = [];
     bar.style.width = '100%';
     this.state = 'wait';
     this.last = performance.now(); requestAnimationFrame((t) => this.loop(t));
@@ -109,9 +109,14 @@ const Game = {
     });
     if (inLesson) post({ t: 'ready' }); else { this.setQuestions(DEMO); this.ready(); }
   },
+  // بطاقة الرسوم تجهّز كل الخامات معاً في الخلفية، فيقصر الانتظار عند أول فتح
+  async prebuild() {
+    const r = this.renderer; if (!r.compileAsync) return;
+    try { if (Post.on) { Post.size(); r.setRenderTarget(Post.rt); } const a = [r.compileAsync(this.scene, this.camera), r.compileAsync(Weapons.vmScene, Weapons.vmCam)]; r.setRenderTarget(null); await Promise.race([Promise.all(a), new Promise((f) => setTimeout(f, 30000))]); } catch (e) { r.setRenderTarget(null); }
+  },
   // رسم كل مؤثر مرة واحدة خلف شاشة التحميل حتى لا تتقطع الصورة عند أول انفجار
   warm() { const p = new V3(0, 3, -12); for (const k in FLIP) FX.shot(k, p, 3); for (const s of FX.shots) if (s.live) s.step(0.4); FX.puffs.spawn({ x: 0, y: 3, z: -12, h: 1 }); FX.burst(p, 4, 3); FX.planeFlash(p, 1); FX.burn(p, 2); FX.tracer(new V3(0, 3, -10), new V3(0, 3, -20)); FX.update(0.016); const m = Planes.burnMaterial(), q = new THREE.Mesh(Planes.partGeo.tail, m); q.position.copy(p); this.scene.add(q); this.warmQ = q; Weapons.flash.visible = true; requestAnimationFrame(() => { this.scene.remove(q); }); },
-  ready() { $('#loadBar').style.display = 'none'; $('#loadSub').style.display = 'none'; $('#startBtn').style.display = ''; $('#howto').style.display = ''; $('#lvls').style.display = ''; const px = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1); if (this.quality === 'high' && px >= 1500 && (navigator.deviceMemory || 8) >= 8 && !this.big) { this.big = true; Assets.loadBig(); } },
+  ready() { $('#loadBar').style.display = 'none'; $('#loadSub').style.display = 'none'; $('#startBtn').style.display = ''; $('#howto').style.display = ''; $('#lvls').style.display = ''; $('#maps').style.display = ''; const px = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1); if (this.quality === 'high' && px >= 1500 && (navigator.deviceMemory || 8) >= 8 && !this.big) { this.big = true; Assets.loadBig(); } },
   applyQuality() {
     const q = this.quality, dpr = window.devicePixelRatio || 1;
     this.renderer.setPixelRatio(q === 'high' ? Math.min(dpr, 1.5) : Math.min(dpr, 1.35));
@@ -199,6 +204,7 @@ const Game = {
     click('#resumeBtn', () => this.resume());
     const mark = () => $$('.lv').forEach((e) => e.classList.toggle('on', e.dataset.l === this.level)); mark();
     click('.lv', (ev, e) => { this.level = e.dataset.l; store.set('lvl', this.level); mark(); SFX.uiSelect(); });
+    $$('.mp').forEach((e) => e.classList.toggle('on', e.dataset.m === World.key)); click('.mp', (ev, e) => { SFX.uiSelect(); pickMap(e.dataset.m); });
     click('#pSndBtn', (ev, e) => { SFX.setEnabled(!SFX.enabled); e.textContent = SFX.enabled ? '🔊 الصوت' : '🔇 الصوت'; });
     $('#sens').addEventListener('input', (e) => { Input.sens = parseFloat(e.target.value); store.set('sens', Input.sens); $('#sensVal').textContent = Input.sens.toFixed(2); });
   },

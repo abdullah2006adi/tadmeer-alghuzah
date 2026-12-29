@@ -1,9 +1,9 @@
-// ===================== الساحة: قاعدة جوية صحراوية. سماء مصوّرة، وأرض بثلاث خامات حقيقية، وضوء وظلال محسوبة مسبقاً =====================
+// ===================== خريطة «ساحة المطار»: قاعدة جوية صحراوية. سماء مصوّرة، وأرض بثلاث خامات حقيقية، وضوء وظلال محسوبة مسبقاً =====================
 const SUN_DIR = new V3(-0.479, 0.742, 0.469).normalize();
 const SUN_COL = new THREE.Color(1, 0.93, 0.8), SUN_E = 6.0;
 const WORLD = { colliders: [], bounds: null, spawn: { x: 0, z: 6, yaw: 0 }, playCenter: { x: 0, z: 0 } };
-const World = {
-  T: {}, U: null,
+const Airbase = {
+  name: 'ساحة المطار', T: {}, U: null,
   files: ['sky', 'props_c', 'props_n', 'lm_props', 'lm_ground', 'macro_c', 'macro_m', 'g_sand_c', 'g_sand_n', 'g_grav_c', 'g_grav_n', 'g_asph_c', 'g_asph_n'],
   opt(n) { const g = n.startsWith('g_'); return { mip: n !== 'sky', aniso: g || n.startsWith('macro') ? MAX_ANISO : n.startsWith('props') ? 4 : 1, repeat: g }; },
   async load(tick) {

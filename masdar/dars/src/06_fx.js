@@ -204,17 +204,17 @@ const FX = {
   // انفجار الارتطام بالأرض: كرة نار صاعدة، حلقة غبار، تربة وشظايا، أثر احتراق
   groundBlast(p, s = 1) {
     // كرة النار أقرب إلى اللاعب قليلاً من الحطام فتبتلعه، ثم ينجلي الدخان عنه
-    const g = _v3.set(p.x, 0, p.z).clone(), cam = Game.camera.position, n = new V3(cam.x - g.x, 0, cam.z - g.z).normalize(), f = g.clone().addScaledVector(n, 4.2 * s);
+    const by = WORLD.floorAt ? Math.max(0, p.y) : 0, g = _v3.set(p.x, by, p.z).clone(), cam = Game.camera.position, n = new V3(cam.x - g.x, 0, cam.z - g.z).normalize(), f = g.clone().addScaledVector(n, 4.2 * s);
     this.shot('boomB', f, 10.5 * s, { ground: true, tail: 0.9, flip: Math.random() < 0.5 });
     this.shot('boomA', _v1.copy(f).add(_v2.set(rand(-1, 1), 0, rand(-1, 1))), 8.5 * s, { ground: true, speed: 0.9, tail: 0.6 });
     this.shot('boomA', _v1.copy(f).add(_v2.set(rand(-1.5, 1.5) * s, 7.2 * s, 0)), 6.4 * s, { delay: 0.42, rot: rand(0, 6), tail: 0.8, vy: 2.4 });
-    for (const [dx, dz, k, d] of [[-3.4, 1.4, 1, 0.02], [3.6, 1.2, 1.1, 0.05], [0.4, 2.8, 1.25, 0.08]]) this.shot('dust', _v1.set(f.x + n.z * dx * s + n.x * dz * s, 0, f.z - n.x * dx * s + n.z * dz * s), 10 * s * k, { ground: true, delay: d, flip: dx > 0, op: 0.85, speed: 0.55, tint: [2.6, 2.1, 1.5] });
-    for (let i = 0; i < 26; i++) { const a = rand(0, 6.283), v = rand(7, 17) * s; this.puffs.spawn({ x: g.x + Math.cos(a) * s, y: rand(0.2, 0.7) * s, z: g.z + Math.sin(a) * s, vx: Math.cos(a) * v, vy: rand(0.2, 1.6), vz: Math.sin(a) * v, s0: rand(1, 1.8) * s, s1: rand(4.2, 7) * s, life: rand(1.6, 3.2), c: [0.36, 0.29, 0.2], a: 0.55, drag: 2.3 }); }
-    this.burst(g.clone().setY(0.6), 130, 30 * Math.sqrt(s), 0.3, 0.02, 1.3);
-    for (let i = 0; i < 26; i++) { const a = rand(0, 6.283), v = rand(4, 16) * Math.sqrt(s); this.bit(g.clone().setY(0.8), new V3(Math.cos(a) * v, rand(6, 19) * Math.sqrt(s), Math.sin(a) * v), rand(0.1, 0.5) * s, rand(2, 4.2), i < 8 ? rand(0.9, 1.6) * s : 0); }
-    this.burn(g, 11 * s); this.flashLight(g.clone().setY(3 * s), 900 * s, 1.1, 0xff8a38); this.blastFeel(g.setY(2), 1.35 * s);
+    for (const [dx, dz, k, d] of [[-3.4, 1.4, 1, 0.02], [3.6, 1.2, 1.1, 0.05], [0.4, 2.8, 1.25, 0.08]]) this.shot('dust', _v1.set(f.x + n.z * dx * s + n.x * dz * s, by, f.z - n.x * dx * s + n.z * dz * s), 10 * s * k, { ground: true, delay: d, flip: dx > 0, op: 0.85, speed: 0.55, tint: [2.6, 2.1, 1.5] });
+    for (let i = 0; i < 26; i++) { const a = rand(0, 6.283), v = rand(7, 17) * s; this.puffs.spawn({ x: g.x + Math.cos(a) * s, y: by + rand(0.2, 0.7) * s, z: g.z + Math.sin(a) * s, vx: Math.cos(a) * v, vy: rand(0.2, 1.6), vz: Math.sin(a) * v, s0: rand(1, 1.8) * s, s1: rand(4.2, 7) * s, life: rand(1.6, 3.2), c: [0.36, 0.29, 0.2], a: 0.55, drag: 2.3 }); }
+    this.burst(g.clone().setY(by + 0.6), 130, 30 * Math.sqrt(s), 0.3, 0.02, 1.3);
+    for (let i = 0; i < 26; i++) { const a = rand(0, 6.283), v = rand(4, 16) * Math.sqrt(s); this.bit(g.clone().setY(by + 0.8), new V3(Math.cos(a) * v, rand(6, 19) * Math.sqrt(s), Math.sin(a) * v), rand(0.1, 0.5) * s, rand(2, 4.2), i < 8 ? rand(0.9, 1.6) * s : 0); }
+    if (by < 0.6) this.burn(g, 11 * s); this.flashLight(g.clone().setY(by + 3 * s), 900 * s, 1.1, 0xff8a38); this.blastFeel(g.setY(by + 2), 1.35 * s);
   },
-  burn(p, size) { const b = this.burns[this.burnI++ % this.burns.length]; b.position.set(p.x, 0.02 + (this.burnI % 4) * 0.004, p.z); b.scale.set(size, 1, size); b.rotation.y = rand(0, 6); b.visible = true; },
+  burn(p, size) { const b = this.burns[this.burnI++ % this.burns.length]; b.position.set(p.x, (WORLD.floorAt && p.y < 0.6 ? Math.max(0, p.y) : 0) + 0.02 + (this.burnI % 4) * 0.004, p.z); b.scale.set(size, 1, size); b.rotation.y = rand(0, 6); b.visible = true; },
 };
 const _zAxis = new V3(0, 0, 1);
 const dirRand = (v) => { let l; do { v.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)); l = v.lengthSq(); } while (l > 1 || l < 0.01); return v.divideScalar(Math.sqrt(l)); };

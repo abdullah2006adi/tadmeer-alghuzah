@@ -28,5 +28,11 @@ body.touch #progress{left:64px}
 .lv.on{background:#ffcf4a;border-color:#ffcf4a;color:#1b1405}.lv:focus-visible{outline:3px solid #fff}
 @media (max-height:540px){.lv{font-size:15px;min-width:78px;padding:4px 12px}}
 #toast{top:19%!important;bottom:auto!important;padding:4px 22px;font-size:clamp(18px,1.9vw,30px)}
-#loading{background:linear-gradient(180deg,rgba(6,8,11,.62),rgba(6,8,11,.42) 45%,rgba(6,8,11,.86)),url(assets/hero.webp) center/cover no-repeat #0b0d10}
+#loading{background:linear-gradient(180deg,rgba(6,8,11,.62),rgba(6,8,11,.42) 45%,rgba(6,8,11,.86)),url(assets/hero_town.webp) center/cover no-repeat #0b0d10}
+[data-map=base] #loading{background-image:linear-gradient(180deg,rgba(6,8,11,.62),rgba(6,8,11,.42) 45%,rgba(6,8,11,.86)),url(assets/hero.webp)}
 .ltitle{text-shadow:0 4px 22px rgba(0,0,0,.8)}#howto{text-shadow:0 2px 8px rgba(0,0,0,.9)}#lvls::before{content:'المستوى';align-self:center;font:800 18px Cairo,Tahoma,sans-serif;color:#e9edf0;text-shadow:0 2px 6px #000}
+
+#maps{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}#maps::before{content:'الخريطة';align-self:center;font:800 18px Cairo,Tahoma,sans-serif;color:#e9edf0;text-shadow:0 2px 6px #000}
+.mp{position:relative;width:206px;height:104px;padding:0;border-radius:12px;border:3px solid rgba(255,255,255,.4);overflow:hidden;background:#0b0d10;cursor:pointer}.mp i{position:absolute;inset:0;background:center/cover no-repeat}.mp[data-m=town] i{background-image:url(assets/map_town.webp)}.mp[data-m=base] i{background-image:url(assets/map_base.webp)}
+.mp b{position:absolute;left:0;right:0;bottom:0;padding:12px 6px 4px;font:800 17px Cairo,Tahoma,sans-serif;color:#fff;background:linear-gradient(180deg,transparent,rgba(4,6,8,.86));text-shadow:0 2px 6px #000}.mp:hover{border-color:#fff}.mp.on{border-color:#ffcf4a;box-shadow:0 0 0 2px rgba(255,207,74,.35),0 8px 26px rgba(0,0,0,.5)}.mp.on b{color:#ffcf4a}.mp:focus-visible{outline:3px solid #fff}
+@media (max-height:540px){.mp{width:138px;height:62px;border-width:2px}.mp b{font-size:13px;padding:8px 4px 2px}#maps{gap:10px}}

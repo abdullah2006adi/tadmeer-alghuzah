@@ -215,11 +215,11 @@ const Planes = {
     }
     this.updateChunks(dt); this.updateWrecks(dt);
     for (let i = this.falling.length - 1; i >= 0; i--) {
-      const f = this.falling[i]; f.t += dt; f.vel.y -= 9.8 * dt; f.o.position.addScaledVector(f.vel, dt);
+      const f = this.falling[i]; f.t += dt; f.vel.y -= 9.8 * dt; f.o.position.addScaledVector(f.vel, dt); const F = WORLD.floorAt && !f.flat ? f.f = this.under(f.o.position, f.vel) : f.f || 0;
       f.o.rotation.x += f.av.x * dt; f.o.rotation.y += f.av.y * dt; f.o.rotation.z += f.av.z * dt;
-      if (f.o.position.y < 0.35 && f.vel.y < 0) { if (!f.hit) { f.hit = true; SFX.metal(f.o.position, 0.7); const q = f.o.position.clone().setY(0.05); FX.sparks(q, 12, null, 5); for (let k = 0; k < 7; k++) FX.puffs.spawn({ x: q.x + rand(-2, 2), y: 0.2, z: q.z + rand(-1, 1), vx: rand(-2.5, 2.5), vy: rand(0.4, 1.4), vz: rand(-2.5, 2.5), s0: 0.6, s1: rand(2, 3.4), life: rand(0.9, 1.7), c: [0.38, 0.31, 0.22], a: 0.5, drag: 2 }); }
-        f.o.position.y = 0.35; f.vel.set(f.vel.x * 0.35, Math.abs(f.vel.y) * 0.24, f.vel.z * 0.35); f.av.multiplyScalar(0.4); if (f.vel.y < 0.6) { f.vel.set(0, 0, 0); f.av.set(0, 0, 0); f.flat = 1; } }
-      if (f.flat) { f.vel.y = 0; f.o.position.y = 0.35; f.o.quaternion.slerp(_flatQ, Math.min(1, dt * 7)); }
+      if (f.o.position.y < F + 0.35 && f.vel.y < 0) { if (!f.hit) { f.hit = true; SFX.metal(f.o.position, 0.7); const q = f.o.position.clone().setY(F + 0.05); FX.sparks(q, 12, null, 5); for (let k = 0; k < 7; k++) FX.puffs.spawn({ x: q.x + rand(-2, 2), y: F + 0.2, z: q.z + rand(-1, 1), vx: rand(-2.5, 2.5), vy: rand(0.4, 1.4), vz: rand(-2.5, 2.5), s0: 0.6, s1: rand(2, 3.4), life: rand(0.9, 1.7), c: [0.38, 0.31, 0.22], a: 0.5, drag: 2 }); }
+        f.o.position.y = F + 0.35; f.vel.set(f.vel.x * 0.35, Math.abs(f.vel.y) * 0.24, f.vel.z * 0.35); f.av.multiplyScalar(0.4); if (f.vel.y < 0.6) { f.vel.set(0, 0, 0); f.av.set(0, 0, 0); f.flat = 1; } }
+      if (f.flat) { f.vel.y = 0; f.o.position.y = F + 0.35; f.o.quaternion.slerp(_flatQ, Math.min(1, dt * 7)); }
       if (f.t > 6) f.o.scale.multiplyScalar(Math.max(0.0001, 1 - dt * 4));
       if (f.t > 6.8) { this.disposeFall(f); this.falling.splice(i, 1); }
     }
@@ -327,7 +327,7 @@ const Planes = {
     if (!nade) FX.after(0.16, () => { const q = c.clone().add(new V3(rand(-2, 2), 0.4, rand(-2, 2))); FX.airburst(q, 0.6); });
     // تتطاير اللوحات بعيداً عن مركز الانفجار
     p.boards.forEach((b, k) => { if (!b.attached) return; const d = this.boardWorld(p, k).sub(e).normalize(); this.detachBoard(p, k, d.multiplyScalar(nade ? 9 : 5).add(new V3(0, nade ? 4 : 2.5, 0)).addScaledVector(away, 2)); });
-    p.vel.copy(away).multiplyScalar(nade ? rand(6.5, 8.5) : rand(5.5, 7.5)).addScaledVector(sideV, side * rand(2, 5)).add(new V3(0, nade ? 5.2 : 4.2, 0)); p.rollV = side * (nade ? rand(1.5, 2.2) : rand(0.7, 1.3)); p.pitchV = 0.12; p.rot0 = p.body.rotation.clone(); p.fall = SFX.falling(p.pos);
+    p.vel.copy(away).multiplyScalar(nade ? rand(6.5, 8.5) : rand(5.5, 7.5)).addScaledVector(sideV, side * rand(2, 5)).add(new V3(0, nade ? 5.2 : 4.2, 0)); p.rollV = side * (nade ? rand(1.5, 2.2) : rand(0.7, 1.3)); p.pitchV = 0.12; p.rot0 = p.body.rotation.clone(); p.fall = SFX.falling(p.pos); if (WORLD.floorAt) this.aimFall(p, away, nade);
     // القنبلة تقتلع الجناح الأقرب إليها في الهواء
     if (nade) { const l = p.group.worldToLocal(at.clone()), w = l.x > 0 ? 'wr' : 'wl'; this.breakOff(p, w, p.vel.clone().multiplyScalar(0.6).addScaledVector(sideV, (w === 'wr' ? 1 : -1) * 4).add(new V3(0, 5, 0)), new V3(rand(-3, 3), rand(-4, 4), rand(4, 7) * side)); p.rollV *= 1.25; }
     Game.slow(nade ? 0.55 : 0.35, 0.32);
@@ -344,28 +344,28 @@ const Planes = {
     const pitch = Math.min(0.95, p.rot0.x + p.t * p.pitchV); p.body.rotation.set(pitch, p.yaw + p.t * p.rollV * 0.35, p.bank, 'YXZ'); this.trail(p.pos, p.vel, dt, p, 1); if (p.fall) p.fall.update(p.pos, p.vel.length());
     p.popT = (p.popT == null ? 0.55 : p.popT) - dt; if (p.popT <= 0) { p.popT = rand(0.45, 0.8); const q = p.pos.clone().add(new V3(rand(-2.5, 2.5), rand(-0.5, 0.5), rand(-2.5, 2.5))); FX.shot('boomA', q, 2.8, { rot: rand(0, 6), tail: 0.3 }); FX.burst(q, 16, 11); SFX.pop(q); }
     // يرتطم حين تلمس المقدمة الأرض
-    if (p.pos.y - 6.6 * Math.sin(pitch) < 0.5) { this.crash(p); return true; } return false;
+    if (WORLD.floorAt ? this.touch(p, pitch) : p.pos.y - 6.6 * Math.sin(pitch) < 0.5) { this.crash(p); return true; } return false;
   },
   crash(p) {
-    p.group.updateMatrixWorld(true); const g = new V3(0, 0, 4).applyMatrix4(p.body.matrixWorld).setY(0); FX.groundBlast(g, 1.1); SFX.crash(g); if (p.fall) { p.fall.stop(); p.fall = null; } p.mat.userData.burn.value = 0.8; const h = p.vel.clone().setY(0);
+    p.group.updateMatrixWorld(true); const g = new V3(0, 0, 4).applyMatrix4(p.body.matrixWorld); if (WORLD.floorAt) this.crashSpot(p, g); else g.setY(0); FX.groundBlast(g.clone(), 1.1); SFX.crash(g); if (p.fall) { p.fall.stop(); p.fall = null; } p.mat.userData.burn.value = 0.8; const h = p.vel.clone().setY(0);
     for (const n of ['wl', 'wr', 'tail']) this.breakOff(p, n, h.clone().multiplyScalar(rand(0.5, 1.1)).add(new V3(rand(-6, 6), rand(2.5, 5.5), rand(-6, 6))), new V3(rand(-2.5, 2.5), rand(-3, 3), rand(-2.5, 2.5)));
     const b = this.breakOff(p, 'body', h.clone().multiplyScalar(0.75).add(new V3(0, -3, 0)), new V3(-0.8, rand(-0.8, 0.8), rand(-1, 1))); b.main = true;
-    while (this.wrecks.length > 1) this.endWreck(this.wrecks.shift()); const w = { p: g, t: 0, body: b, fx: [], end: false }; this.wrecks.push(w); Game.slow(0.45, 0.4);
+    while (this.wrecks.length > 1) this.endWreck(this.wrecks.shift()); const w = { p: g, f: g.y, t: 0, body: b, fx: [], end: false }; this.wrecks.push(w); Game.slow(0.45, 0.4);
   },
   updateChunks(dt) {
     for (let i = this.chunks.length - 1; i >= 0; i--) {
-      const c = this.chunks[i]; c.t += dt; if (c.gone) { c.o.position.y -= dt * 0.5; c.goneT = (c.goneT || 0) + dt; if (c.goneT > 3.5) { this.scene.remove(c.o); this.chunks.splice(i, 1); } continue; }
-      if (c.rest) { if (c.heat > 0 && (c.heat -= dt * 0.16) > 0.1 && Math.random() < dt * 7) FX.puffs.spawn({ x: c.o.position.x + rand(-1, 1), y: 0.4, z: c.o.position.z + rand(-1, 1), vy: rand(0.9, 1.8), s0: 0.7, s1: 3, life: 1.9, c: [0.06, 0.057, 0.054], a: 0.6 * c.heat, h: c.heat, hd: 0.3 }); continue; }
-      if (c.lie) { c.o.quaternion.slerp(c.lie, 1 - Math.exp(-5.5 * dt)); if (c.o.position.y < 0.5 && Math.hypot(c.vel.x, c.vel.z) > 2 && Math.random() < 0.5) FX.sparks(c.o.position, 2, null, 5); if (c.t > 1 && c.o.position.y <= 0.46 && Math.abs(c.vel.y) < 1.4 && c.o.quaternion.angleTo(c.lie) < 0.03) { c.rest = true; c.o.position.y = 0.45; continue; } }
+      const c = this.chunks[i], F = WORLD.floorAt && !c.gone && !c.rest ? c.f = this.under(c.o.position, c.vel) : c.f || 0; c.t += dt; if (c.gone) { c.o.position.y -= dt * 0.5; c.goneT = (c.goneT || 0) + dt; if (c.goneT > 3.5) { this.scene.remove(c.o); this.chunks.splice(i, 1); } continue; }
+      if (c.rest) { if (c.heat > 0 && (c.heat -= dt * 0.16) > 0.1 && Math.random() < dt * 7) FX.puffs.spawn({ x: c.o.position.x + rand(-1, 1), y: F + 0.4, z: c.o.position.z + rand(-1, 1), vy: rand(0.9, 1.8), s0: 0.7, s1: 3, life: 1.9, c: [0.06, 0.057, 0.054], a: 0.6 * c.heat, h: c.heat, hd: 0.3 }); continue; }
+      if (c.lie) { c.o.quaternion.slerp(c.lie, 1 - Math.exp(-5.5 * dt)); if (c.o.position.y < F + 0.5 && Math.hypot(c.vel.x, c.vel.z) > 2 && Math.random() < 0.5) FX.sparks(c.o.position, 2, null, 5); if (c.t > 1 && c.o.position.y <= F + 0.46 && Math.abs(c.vel.y) < 1.4 && c.o.quaternion.angleTo(c.lie) < 0.03) { c.rest = true; c.o.position.y = F + 0.45; continue; } }
       c.vel.y -= 12 * dt; c.o.position.addScaledVector(c.vel, dt); c.o.rotation.x += c.spin.x * dt; c.o.rotation.y += c.spin.y * dt; c.o.rotation.z += c.spin.z * dt; if (!c.main && c.t < 2.4) this.trail(c.o.position, c.vel, dt * 0.55, c, 0.55);
-      if (c.o.position.y < 0.45 && c.vel.y < 0) {
-        const hard = -c.vel.y; c.o.position.y = 0.45; if (hard > 3) { SFX.metal(c.o.position, Math.min(1, hard / 12)); FX.sparks(c.o.position, 18, null, 8); for (let k = 0; k < 5; k++) FX.puffs.spawn({ x: c.o.position.x, y: 0.2, z: c.o.position.z, vx: rand(-3, 3), vy: rand(0.3, 1.5), vz: rand(-3, 3), s0: 0.8, s1: 3, life: 1.3, c: [0.36, 0.29, 0.2], a: 0.5, drag: 2 }); }
+      if (c.o.position.y < F + 0.45 && c.vel.y < 0) {
+        const hard = -c.vel.y; c.o.position.y = F + 0.45; if (hard > 3) { SFX.metal(c.o.position, Math.min(1, hard / 12)); FX.sparks(c.o.position, 18, null, 8); for (let k = 0; k < 5; k++) FX.puffs.spawn({ x: c.o.position.x, y: F + 0.2, z: c.o.position.z, vx: rand(-3, 3), vy: rand(0.3, 1.5), vz: rand(-3, 3), s0: 0.8, s1: 3, life: 1.3, c: [0.36, 0.29, 0.2], a: 0.5, drag: 2 }); }
         c.vel.set(c.vel.x * 0.6, hard * 0.2, c.vel.z * 0.6); c.spin.multiplyScalar(0.3); if (!c.lie) { const e = new THREE.Euler().setFromQuaternion(c.o.quaternion, 'YXZ'); c.lie = new THREE.Quaternion().setFromEuler(new THREE.Euler(c.n === 'body' ? rand(0.02, 0.1) : rand(-0.12, 0.12), e.y, c.n === 'body' ? rand(-0.3, 0.3) : Math.abs(e.z) > 1.57 ? Math.PI + rand(-0.15, 0.15) : rand(-0.15, 0.15), 'YXZ')); }
       }
     }
   },
   updateWrecks(dt) {
-    for (const w of this.wrecks) { w.t += dt; if (!w.fx.length && w.t > 0.9) { const p = w.body.o.position; w.fx.push(FX.shot('column', new V3(p.x, -0.2, p.z), 10.5, { op: 1 }), FX.shot('flames', new V3(p.x + 1.4, -0.12, p.z + 0.8), 6.4, { op: 1 }), FX.shot('flames', new V3(p.x - 1.6, -0.12, p.z - 0.5), 5, { flip: true })); w.snd = SFX.fire(p); } if (w.t > 0.9 && Math.random() < dt * 6) FX.sp.spawn(w.body.o.position.x + rand(-1.5, 1.5), 0.6, w.body.o.position.z + rand(-1, 1), rand(-1, 1), rand(3, 6), rand(-1, 1), rand(0.8, 1.6), 0.01, 1.5, 0.9); }
+    for (const w of this.wrecks) { w.t += dt; if (!w.fx.length && w.t > 0.9) { const p = w.body.o.position; w.fx.push(FX.shot('column', new V3(p.x, w.f - 0.2, p.z), 10.5, { op: 1 }), FX.shot('flames', new V3(p.x + 1.4, w.f - 0.12, p.z + 0.8), 6.4, { op: 1 }), FX.shot('flames', new V3(p.x - 1.6, w.f - 0.12, p.z - 0.5), 5, { flip: true })); w.snd = SFX.fire(p); } if (w.t > 0.9 && Math.random() < dt * 6) FX.sp.spawn(w.body.o.position.x + rand(-1.5, 1.5), w.f + 0.6, w.body.o.position.z + rand(-1, 1), rand(-1, 1), rand(3, 6), rand(-1, 1), rand(0.8, 1.6), 0.01, 1.5, 0.9); }
   },
   endWreck(w) { w.fx.forEach((f) => f.stop()); if (w.snd) w.snd.stop(); for (const c of this.chunks) if (c.mat === w.body.mat) c.gone = true; },
   disposeWreck(w) { w.fx.forEach((f) => f.kill()); if (w.snd) w.snd.stop(); },

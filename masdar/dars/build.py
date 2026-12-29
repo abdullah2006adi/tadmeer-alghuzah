@@ -53,7 +53,7 @@ pl = sub(pl, "(sh ? rand(-1, 1) * sh * 0.06 : 0)", "(sh ? rand(-1, 1) * sh * 0.0
 pl = sub(pl, "(sh ? rand(-1, 1) * sh * 0.05 : 0)", "(sh ? rand(-1, 1) * sh * 0.025 : 0)")
 tch = sub(rd(f'{S}/11_touch.js'), "'استعملت قنبلتك الوحيدة'", "'لك قنبلة جديدة مع السؤال التالي'")
 D = lambda n: (n, rd(f'{H}/src/{n}.js'))
-P = [('config', cfg), ('dars', rd(f'{H}/src/00_dars.js'))] + [(n, rd(f'{S}/{n}.js')) for n in ('01_util', '02_audio')] + [D('02b_audio'), D('03c_tex'), ('assets', assets), D('04_world'), D('05_post'), D('06_fx'), ('player', pl), D('08_hands'), D('08_weapons'), D('09_planes'), D('10_projectiles'), ('hud', hud), ('11_touch', tch), ('main', main)]
+P = [('config', cfg), ('dars', rd(f'{H}/src/00_dars.js'))] + [(n, rd(f'{S}/{n}.js')) for n in ('01_util', '02_audio')] + [D('02b_audio'), D('03c_tex'), ('assets', assets), D('04_world'), D('04b_town'), D('04c_maps'), D('05_post'), D('06_fx'), ('player', pl), D('08_hands'), D('08_weapons'), D('09_planes'), D('09b_fall'), D('10_projectiles'), ('hud', hud), ('11_touch', tch), ('main', main)]
 # ميزان الصوت: ضغط أخفّ ثم حدّ أعلى يمنع التشوّه، فيبقى الانفجار أقوى ما يُسمع
 au = rd(f'{S}/02_audio.js')
 au = sub(au, "comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 5;", "comp.threshold.value = -9; comp.knee.value = 8; comp.ratio.value = 3;")
