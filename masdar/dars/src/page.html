@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>أسئلة سترايك — لعبة الدرس</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-48.png"><link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="theme-color" content="#0b0d10"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="أسئلة سترايك"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>/*__CSS__*/</style></head><body>
+<div id="game"></div>
+<div id="loading"><div class="ltitle">أسئلة سترايك</div>
+  <div class="lsub" id="loadSub">جارٍ تجهيز الطائرات…</div><div id="loadBar"><i></i></div>
+  <div id="howto" style="display:none">
+    <p>تأتي طائرة تحمل الأجوبة وتطلق النار عليك. أصب لوحة الجواب الصحيح لتسقطها، وتحرّك لتتفادى رصاصها.</p>
+    <div class="keys desktoponly"><kbd>الماوس</kbd><span>التصويب</span><kbd>الزر الأيسر</kbd><span>الإطلاق</span><kbd>W A S D</kbd><span>الحركة</span><kbd>الزر الأيمن</kbd><span>تقريب الصورة</span><kbd>4</kbd><span>القنبلة، ثم الزر الأيسر لرميها</span><kbd>R</kbd><span>تعبئة السلاح</span></div>
+    <p class="touchonly2">يسار الشاشة للحركة، ويمينها للتصويب، والزر الكبير للإطلاق، وزر المنظار للتقريب، وزر القنبلة ثم الإطلاق لرميها.</p>
+  </div>
+  <div id="lvls" style="display:none"><button class="lv" data-l="easy">سهل</button><button class="lv" data-l="medium">متوسط</button><button class="lv" data-l="hard">صعب</button></div>
+  <button id="startBtn" style="display:none">ابدأ</button>
+</div>
+<!--HUD-->
+<div id="rotate"><div class="ph"></div><b>أدر الجهاز بالعرض</b><span>اللعبة مصممة للشاشة العرضية</span></div>
+<div id="clickToPlay"><div>انقر داخل الشاشة للمتابعة</div></div>
+<div id="pause" class="overlay"><div class="box"><h2>اللعبة متوقفة</h2>
+  <div class="btns col"><button class="btn primary" id="resumeBtn">متابعة اللعب</button></div>
+  <div class="setting"><label>سرعة التصويب: <b id="sensVal">1.00</b></label><input type="range" id="sens" min="0.2" max="3" step="0.05" value="1"></div>
+  <div class="btns"><button class="btn small" id="pSndBtn">🔊 الصوت</button></div></div></div>
+<div id="end" class="overlay"><div class="box"><h2 id="endTitle"></h2><p id="endSub"></p><div class="btns"><button class="btn primary" id="againBtn">العب مجدداً</button></div></div></div>
+<script src="three.js?v=__VER__"></script><script src="game.js?v=__VER__"></script>
+</body></html>

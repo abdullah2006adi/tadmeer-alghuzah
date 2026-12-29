@@ -1,0 +1,32 @@
+
+/* ===== لعبة الدرس ===== */
+#loading{overflow:auto;gap:12px}
+#howto{max-width:640px;padding:0 20px;text-align:center;font-weight:700;font-size:18px;line-height:1.7}
+#howto p{margin:4px 0}#howto .keys{justify-content:center;width:max-content;margin:8px auto;text-align:right}
+.touchonly2{display:none}body.touch .touchonly2{display:block}
+#startBtn{position:static}
+#feed{display:none!important}
+#progress{right:auto;left:16px}
+body.touch #progress{left:64px}
+#qcards{width:min(1000px,66vw)}
+.qcard{--c:#ffcf4a;padding:8px 16px 10px;border-color:rgba(255,207,74,.75)}
+.qcard.gone{opacity:0;transform:translateY(-14px)}
+.qtext{text-align:center;font-size:clamp(18px,1.75vw,30px)}
+.qans{display:flex!important;direction:rtl;gap:10px}
+.qans .qa{border-color:var(--o);box-shadow:none;border-width:4px;display:flex;align-items:center;justify-content:center;font-size:clamp(14px,1.35vw,22px);transition:opacity .3s}
+.qa.out{opacity:.3;text-decoration:line-through}.qa.good{background:#c9f5d6!important;box-shadow:0 0 0 3px #3ee07a!important}
+.dots i.no{background:#ff6a5a;border-color:#ff6a5a}.dots i.cur{border-color:#ffd24a;box-shadow:0 0 6px #ffd24a}
+#aimtip{max-width:60vw;overflow:hidden;text-overflow:ellipsis;font-size:18px}
+#toast{white-space:normal;max-width:80vw;text-align:center;font-size:clamp(20px,2.3vw,36px)}
+@media (max-height:540px){
+  .ltitle{font-size:32px}#howto{font-size:14px;line-height:1.5}
+  #qcards{width:min(640px,62vw)}.qcard{padding:3px 8px 6px;border-width:1.5px}.qtext{font-size:14.5px;line-height:1.25}.qbody{gap:3px}
+  .qans{gap:5px}.qans .qa{font-size:12px;border-width:3px;padding:1px 4px 2px;border-radius:7px;line-height:1.2}
+  #toast{font-size:17px}#aimtip{font-size:14px}
+}
+#lvls{display:flex;gap:10px;justify-content:center}.lv{font:800 20px Cairo,Tahoma,sans-serif;min-width:104px;padding:8px 18px;border-radius:10px;border:2px solid rgba(255,255,255,.35);background:rgba(10,14,18,.55);color:#e9edf0;cursor:pointer}
+.lv.on{background:#ffcf4a;border-color:#ffcf4a;color:#1b1405}.lv:focus-visible{outline:3px solid #fff}
+@media (max-height:540px){.lv{font-size:15px;min-width:78px;padding:4px 12px}}
+#toast{top:19%!important;bottom:auto!important;padding:4px 22px;font-size:clamp(18px,1.9vw,30px)}
+#loading{background:linear-gradient(180deg,rgba(6,8,11,.62),rgba(6,8,11,.42) 45%,rgba(6,8,11,.86)),url(assets/hero.webp) center/cover no-repeat #0b0d10}
+.ltitle{text-shadow:0 4px 22px rgba(0,0,0,.8)}#howto{text-shadow:0 2px 8px rgba(0,0,0,.9)}#lvls::before{content:'المستوى';align-self:center;font:800 18px Cairo,Tahoma,sans-serif;color:#e9edf0;text-shadow:0 2px 6px #000}
