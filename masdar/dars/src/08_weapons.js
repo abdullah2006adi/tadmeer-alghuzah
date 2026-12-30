@@ -64,7 +64,7 @@ const Weapons = {
     m.gun.add(Hands.R.wrap); m.gun.add(Hands.L.wrap); Hands.L.wrap.visible = Hands.R.wrap.visible = true;
     this.state = 'draw'; this.stateT = 0; this.stateDur = instant ? 0.45 : WEAPONS[key].draw; Touch.ads = false; if (Touch.onWeapon) Touch.onWeapon(key); this.nextFire = Math.max(this.nextFire, this.time + 0.05);
     if (!instant) SFX.equipSnd(key); HUD.weapon();
-    if (key === 'he') HUD.hint(`صوّب على لوحة الجواب ثم اضغط ${FIRE_WORD()} لرمي القنبلة`, 3); return true;
+    if (key === 'he') HUD.hint(`صوّب على الطائرة ثم اضغط ${FIRE_WORD()} لرمي القنبلة`, 3); return true;
   },
   cycle(dir) { if (this.time - this.lastWheel < 0.12) return; this.lastWheel = this.time; const a = this.order.filter((k) => k !== 'he' || this.hasGrenade); let i = a.indexOf(this.cur); i = (i + dir + a.length) % a.length; this.equip(a[i]); },
   startReload() {
@@ -94,22 +94,23 @@ const Weapons = {
     // ضغطة الإطلاق أثناء إخراج السلاح أو القنبلة لا تضيع: تُنفَّذ لحظة اكتمال الإخراج
     if (Input.firePressed && this.state === 'draw') this.late = true; const late = this.late && this.state === 'idle'; if (this.state !== 'draw') this.late = false;
     if (Player.alive && Game.state === 'playing' && this.state === 'idle' && (Input.fireHeld || Input.firePressed || late)) this.tryFire(Input.firePressed || late);
+    if (!(Input.fireHeld && Player.alive && Game.state === 'playing' && this.state === 'idle' && this.ammo[this.cur] > 0)) SFX.stopGuns();
     this.fireSpread = damp(this.fireSpread, 0, this.firing ? 0.5 : 6.5, dt); this.heat = Math.max(0, this.heat - dt * 0.22);
     this.animate(dt); this.updateShells(dt); this.updateGrenades(dt);
   },
   tryFire(pressed) {
     const key = this.cur, w = WEAPONS[key]; if (key === 'he') { if (pressed) this.startThrow(); return; } if (!w.auto && !pressed) return; if (this.time < this.nextFire) return;
     if (this.ammo[key] <= 0) { if (pressed || this.reserve[key] > 0) SFX.dry(w.kind); this.nextFire = this.time + 0.3; this.startReload(); return; }
-    this.nextFire = this.time + w.interval; this.ammo[key]--; this.firing = true; this.shoot(w); HUD.ammo(); if (this.ammo[key] === 0) HUD.hint(this.reserve[key] > 0 ? `اضغط ${RELOAD_WORD()} لتعبئة السلاح` : this.noAmmoMsg(), 2.2);
+    this.nextFire = this.time + w.interval; this.ammo[key]--; this.firing = true; this.shoot(w, pressed); HUD.ammo(); if (this.ammo[key] === 0) HUD.hint(this.reserve[key] > 0 ? `اضغط ${RELOAD_WORD()} لتعبئة السلاح` : this.noAmmoMsg(), 2.2);
   },
-  shoot(w) {
+  shoot(w, pressed) {
     const cam = Game.camera, spread = this.spreadNow(), dir = cam.getWorldDirection(new V3()), right = new V3().setFromMatrixColumn(cam.matrixWorld, 0), up = new V3().setFromMatrixColumn(cam.matrixWorld, 1), r = Math.tan(Math.sqrt(Math.random()) * spread * DEG), a = Math.random() * Math.PI * 2;
     dir.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
     const m = this.models[this.cur], c = m.cfg, res = Game.shootRay(cam.position.clone(), dir, w.dmg); this.shotsFired++; if (res.hitBot) this.shotsHit++;
     // موضع الفوهة في العالم مطابق لموضعها على الشاشة، فيخرج خط الرصاص من السلاح نفسه
     const mz = this.muzzleWorld(new V3()); FX.muzzle(mz); if (res.point && (this.shotsFired % 2 || w.kind === 'pistol')) FX.tracer(mz, res.point, { v: 330, len: 13, w: 0.011, op: 0.8 });
     this.fireSpread = Math.min(w.maxFireSpread, this.fireSpread + w.spreadFire); const st = (1 - 0.3 * this.adsT) * (Player.stance === 2 ? 0.7 : 1);
-    Player.recoilP = Math.min(w.kickMax, Player.recoilP + w.kick * rand(0.75, 1.1) * st); Player.recoilY += rand(-1, 1) * w.kickYaw * st; Player.shake = Math.max(Player.shake, w.kind === 'pistol' ? 0.16 : 0.09); SFX.shot(w.sound, w.interval);
+    Player.recoilP = Math.min(w.kickMax, Player.recoilP + w.kick * rand(0.75, 1.1) * st); Player.recoilY += rand(-1, 1) * w.kickYaw * st; Player.shake = Math.max(Player.shake, w.kind === 'pistol' ? 0.16 : 0.09); SFX.shot(w.sound, w.interval, pressed);
     const ak = 1 - 0.45 * this.adsT; this.sz.v += c.kick.z * ak; this.sr.v += c.kick.rx * rand(0.85, 1.15) * ak; this.sy.v += c.kick.y * rand(-1, 1) * ak; this.slideT = 1; this.heat = Math.min(1, this.heat + (w.kind === 'pistol' ? 0.12 : 0.055));
     const u = this.flash.material.uniforms; u.map.value = TEXTURE_FX.flash; u.k.value = randInt(0, 7); u.rot.value = rand(0, 6.28); const s = c.flash * rand(0.75, 1.2) * (1 - 0.35 * this.adsT); u.sz.value.set(s, s); this.flashT = 0.045; this.flash.visible = true; this.ejectShell(m); if (this.heat > 0.3 && Math.random() < 0.7) this.wisp();
   },
@@ -153,7 +154,7 @@ const Weapons = {
     if (this.slideT > 0.3) Hands.R.bones[5].quaternion.multiply(_q2.setFromAxisAngle(_xAxis, -0.16 * this.slideT));
     if (this.flashT > 0) { this.flashT -= dt; this.muzzleVM(this.flash.position); this.flash.material.uniforms.op.value = this.flashT > 0.022 ? 0.62 : 0.26; this.vmFlash.position.copy(this.flash.position); this.vmFlash.position.z += 0.05; this.vmFlash.intensity = this.flashT > 0 ? 0.9 : 0; if (this.flashT <= 0) this.flash.visible = false; } else this.vmFlash.intensity = 0;
   },
-  // ===== القنبلة: تُرمى إلى حيث يصوّب اللاعب، وتُحسب على أقرب لوحة إلى انفجارها =====
+  // ===== القنبلة المساعدة: تُرمى إلى حيث يصوّب اللاعب، فإن بلغت الطائرة أو قريباً منها أسقطتها وحُسبت الإجابة صحيحة =====
   startThrow() { if (!this.hasGrenade || this.state !== 'idle') return; this.state = 'throw'; this.stateT = 0; this.stateDur = 1.0; this.thrown = false; this.pinned = false; SFX.pin(0.2); HUD.hint('', 0); },
   animateNade(m, ox, oy, rx, rz) {
     const N = Hands.poses, L = Hands.L, R = Hands.R, t = this.state === 'throw' ? this.stateT : -1, G = m.gun; G.position.set(0, 0, 0); G.quaternion.identity(); this.flash.visible = false; this.vmFlash.intensity = 0;
@@ -170,7 +171,7 @@ const Weapons = {
   },
   releaseGrenade() {
     SFX.throwWhoosh(); const cam = Game.camera, dir = cam.getWorldDirection(new V3()), right = new V3().setFromMatrixColumn(cam.matrixWorld, 0), start = cam.position.clone().addScaledVector(dir, 0.55).addScaledVector(right, 0.16);
-    // الهدف: ما تحت علامة التصويب. إن كانت لوحة أو طائرة تبعتها القنبلة في حركتها، وإلا طارت بقوسها الطبيعي
+    // الهدف: الطائرة التي تحت علامة التصويب أو قريباً منها، وتتبعها القنبلة في حركتها. وإلا طارت بقوسها الطبيعي
     const hit = Planes.nadeTarget(cam.position, dir), g = Assets.nade.clone(true); g.scale.setScalar(1.6); g.position.copy(start); Game.scene.add(g);
     const G = { g, p: start.clone(), t: 0, hit, spin: new V3(rand(7, 11), rand(-3, 3), rand(3, 7)), trail: 0 };
     if (hit) { const d = start.distanceTo(hit.point); G.T = clamp(d / 24, 0.55, 1.15); G.s = start.clone(); G.lift = 0.5 * 11 * G.T * G.T; } else { G.v = dir.clone().multiplyScalar(21).add(new V3(0, 3.2, 0)).addScaledVector(Player.vel, 0.5); G.fuse = 2.4; }
@@ -180,7 +181,7 @@ const Weapons = {
     for (let i = this.grenades.length - 1; i >= 0; i--) {
       const G = this.grenades[i]; G.t += dt; let boom = null;
       if (G.hit) { const k = Math.min(1, G.t / G.T), q = Planes.nadePoint(G.hit); G.p.lerpVectors(G.s, q, k); G.p.y += G.lift * 4 * k * (1 - k) * 0.5; if (k >= 1) boom = G.p; }
-      else { G.v.y -= 15 * dt; const a = G.p.clone(); G.p.addScaledVector(G.v, dt); const d = G.p.clone().sub(a), l = d.length(), wh = worldRaycast(a, d.divideScalar(l || 1), l); if (wh) { G.p.copy(a).addScaledVector(d, Math.max(0, wh.t - 0.05)); const n = new V3(wh.nx, wh.ny, wh.nz), vn = G.v.dot(n); G.v.addScaledVector(n, -1.4 * vn).multiplyScalar(0.55); if (Math.abs(vn) > 2) SFX.nadeBounce(G.p); } G.fuse -= dt; if (G.fuse <= 0) boom = G.p; }
+      else { G.v.y -= 15 * dt; const a = G.p.clone(); G.p.addScaledVector(G.v, dt); const d = G.p.clone().sub(a), l = d.length(), wh = worldRaycast(a, d.divideScalar(l || 1), l); if (wh) { G.p.copy(a).addScaledVector(d, Math.max(0, wh.t - 0.05)); const n = new V3(wh.nx, wh.ny, wh.nz), vn = G.v.dot(n); G.v.addScaledVector(n, -1.4 * vn).multiplyScalar(0.55); if (Math.abs(vn) > 2) SFX.nadeBounce(G.p); } G.fuse -= dt; if (G.fuse <= 0 || Planes.nadeClose(G.p)) boom = G.p; }
       G.g.position.copy(G.p); G.g.rotation.x += G.spin.x * dt; G.g.rotation.y += G.spin.y * dt; G.g.rotation.z += G.spin.z * dt; G.trail -= dt; if (G.trail <= 0) { G.trail = 0.028; FX.puffs.spawn({ x: G.p.x, y: G.p.y, z: G.p.z, vy: 0.2, s0: 0.12, s1: 0.5, life: 0.7, c: [0.5, 0.49, 0.47], a: 0.3 }); }
       if (boom) { Game.scene.remove(G.g); this.grenades.splice(i, 1); Game.grenadeBoom(G.p.clone(), G.hit); }
     }

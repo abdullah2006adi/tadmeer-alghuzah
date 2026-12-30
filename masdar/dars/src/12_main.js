@@ -24,11 +24,12 @@ const Game = {
     post({ t: 'ask', q: q.q, opts: q.opts.map(optText) });
     return q;
   },
-  onCorrect(p) {
-    const clean = p.tried.length === 1; this.res[this.k] = clean; if (clean) this.first++;
+  // القنبلة المساعدة تحسب السؤال صحيحاً في كل حال، والرصاص من المرة الأولى فقط
+  onCorrect(p, nade) {
+    const clean = !!nade || p.tried.length === 1; if (clean && this.res[p.k] !== true) this.first++; this.res[p.k] = clean;
     HUD.progress(); SFX.correct(); post({ t: 'ok' });
     HUD.toast(clean ? pick(['إجابة صحيحة! أحسنت', 'ممتاز! إصابة موفّقة', 'رائع! أحسنت']) : 'صحيح! انتبه من المرة الأولى', 'ok');
-    Player.health = Math.min(100, Player.health + 15); HUD.health(); Planes.spawnT = 4.2; this.checkEnd(5.2);
+    Player.health = Math.min(100, Player.health + 15); HUD.health(); Planes.spawnT = 4.2; if (p.k === this.k) { if (this.state === 'ending') this.endT = Math.max(this.endT, 4.6); else this.checkEnd(5.2); }
   },
   onWrong(p) {
     this.res[this.k] = false; HUD.progress(); SFX.wrong(); post({ t: 'bad' });
@@ -42,9 +43,9 @@ const Game = {
   // إبطاء الزمن لحظةً عند الانفجارات الكبيرة ليرى اللاعب المشهد
   slow(k, dur) { this.slowK = k; this.slowT = dur; },
   grenadeBoom(p, hit) {
-    if (p.y < 1.4 && !hit) { FX.shot('boomA', p.clone().setY(0), 6, { ground: true, tail: 0.7 }); FX.shot('dust', p.clone().setY(0), 8, { ground: true, op: 0.85, speed: 0.6, tint: [2.6, 2.1, 1.5] }); FX.burst(p.clone().setY(0.4), 70, 22, 0.3); FX.burn(p, 4.6); FX.flashLight(p.clone().setY(1.4), 420, 0.7, 0xff9a45); FX.blastFeel(p.clone().setY(1), 0.95); for (let i = 0; i < 16; i++) { const a = rand(0, 6.28), v = rand(4, 11); FX.puffs.spawn({ x: p.x, y: 0.3, z: p.z, vx: Math.cos(a) * v, vy: rand(0.3, 4), vz: Math.sin(a) * v, s0: 0.8, s1: rand(2.6, 4.6), life: rand(1.2, 2.4), c: [0.36, 0.29, 0.2], a: 0.62, drag: 2.5 }); } for (let i = 0; i < 14; i++) FX.bit(p, new V3(rand(-8, 8), rand(5, 13), rand(-8, 8)), rand(0.06, 0.2), rand(1.2, 2.2), i < 4 ? 0.7 : 0); }
+    if (p.y < 1.4) { FX.shot('boomA', p.clone().setY(0), 6, { ground: true, tail: 0.7 }); FX.shot('dust', p.clone().setY(0), 8, { ground: true, op: 0.85, speed: 0.6, tint: [2.6, 2.1, 1.5] }); FX.burst(p.clone().setY(0.4), 70, 22, 0.3); FX.burn(p, 4.6); FX.flashLight(p.clone().setY(1.4), 420, 0.7, 0xff9a45); FX.blastFeel(p.clone().setY(1), 0.95); for (let i = 0; i < 16; i++) { const a = rand(0, 6.28), v = rand(4, 11); FX.puffs.spawn({ x: p.x, y: 0.3, z: p.z, vx: Math.cos(a) * v, vy: rand(0.3, 4), vz: Math.sin(a) * v, s0: 0.8, s1: rand(2.6, 4.6), life: rand(1.2, 2.4), c: [0.36, 0.29, 0.2], a: 0.62, drag: 2.5 }); } for (let i = 0; i < 14; i++) FX.bit(p, new V3(rand(-8, 8), rand(5, 13), rand(-8, 8)), rand(0.06, 0.2), rand(1.2, 2.2), i < 4 ? 0.7 : 0); }
     else FX.airburst(p, 1.0);
-    SFX.airBoom(p, 1.25); Planes.blast(p, hit);
+    SFX.nadeBoom(p); Planes.blast(p, hit);
   },
   checkEnd(t) { if (this.k + 1 >= this.rounds.length && this.state === 'playing') { this.state = 'ending'; this.endT = t; } },
   // انتهى العداد: يضيع السؤال الحالي، ثم يعود العداد كاملاً ويكمل الطالب
@@ -55,10 +56,10 @@ const Game = {
   revive() {
     Player.alive = true; Player.health = 100; Player.deathT = 0; HUD.health(); Projectiles.clear(); this.state = 'playing';
     HUD.toast('عدت إلى اللعب، تحرّك لتتفادى الرصاص', 'info');
-    const p = Planes.current(); if (p) Planes.lose(p);
+    const p = Planes.current(); if (p) Planes.lose(p); else if (!Planes.list.some((q) => !q.answered)) this.checkEnd(3.5); // أسقطتها قنبلة رُميت قبل السقوط
   },
   finish() {
-    this.state = 'done'; Input.unlock();
+    this.state = 'done'; Input.unlock(); this.guard(false); this.exitFullscreen();
     const n = this.rounds.length, f = n ? this.first / n : 0;
     if (inLesson) { post({ t: 'done', frac: f, ok: this.first, n }); return; }
     $('#endTitle').textContent = f >= 0.5 ? 'أحسنت! 🎉' : 'حاول مرة أخرى';
@@ -89,7 +90,8 @@ const Game = {
     Weapons.init(renderer); Planes.init(scene);
     renderer.shadowMap.needsUpdate = true;
     HUD.init(); Input.init(canvas); Touch.init(); this.bindUI();
-    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('resize', () => this.resize()); canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.onGpuLost(); });
+    document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) { if (this.state === 'playing') this.lockKeys(true); } else { this.lockKeys(false); this.pause(); } });
     Player.reset(); Weapons.setup(); this.resize(); Player.applyCamera(this.camera, 0.016);
     // تجهيز المجسمات في بطاقة الرسوم قبل البدء فلا تتقطع الصورة عند ظهور أول طائرة
     this.setQuestions(DEMO); const warm = Planes.spawn(this.rounds[0]); warm.pos.set(0, 9, -14); warm.group.position.copy(warm.pos); this.warm(); await this.prebuild(); this.render(); FX.clear(); Planes.reset(); HUD.reset(); this.rounds = [];
@@ -116,7 +118,7 @@ const Game = {
   },
   // رسم كل مؤثر مرة واحدة خلف شاشة التحميل حتى لا تتقطع الصورة عند أول انفجار
   warm() { const p = new V3(0, 3, -12); for (const k in FLIP) FX.shot(k, p, 3); for (const s of FX.shots) if (s.live) s.step(0.4); FX.puffs.spawn({ x: 0, y: 3, z: -12, h: 1 }); FX.burst(p, 4, 3); FX.planeFlash(p, 1); FX.burn(p, 2); FX.tracer(new V3(0, 3, -10), new V3(0, 3, -20)); FX.update(0.016); const m = Planes.burnMaterial(), q = new THREE.Mesh(Planes.partGeo.tail, m); q.position.copy(p); this.scene.add(q); this.warmQ = q; Weapons.flash.visible = true; requestAnimationFrame(() => { this.scene.remove(q); }); },
-  ready() { $('#loadBar').style.display = 'none'; $('#loadSub').style.display = 'none'; $('#startBtn').style.display = ''; $('#howto').style.display = ''; $('#lvls').style.display = ''; $('#maps').style.display = ''; const px = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1); if (this.quality === 'high' && px >= 1500 && (navigator.deviceMemory || 8) >= 8 && !this.big) { this.big = true; Assets.loadBig(); } },
+  ready() { $('#loadBar').style.display = 'none'; $('#loadSub').style.display = 'none'; $('#startBtn').style.display = ''; $('#howto').style.display = ''; $('#lvls').style.display = ''; $('#maps').style.display = ''; const px = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1); if (this.quality === 'high' && px >= 1500 && (navigator.deviceMemory || 8) >= 8 && Date.now() - store.get('lite', 0) > 864e5 && !/#gpu/.test(location.hash) && !this.big) { this.big = true; Assets.loadBig(); } },
   applyQuality() {
     const q = this.quality, dpr = window.devicePixelRatio || 1;
     this.renderer.setPixelRatio(q === 'high' ? Math.min(dpr, 1.5) : Math.min(dpr, 1.35));
@@ -136,6 +138,21 @@ const Game = {
     for (const c of [this.camera, Weapons.vmCam]) { c.aspect = w / h; c.updateProjectionMatrix(); }
     this.baseFov = w / h < 1.3 ? CFG.fovY + 10 : CFG.fovY; this.camera.fov = this.baseFov * (1 - 0.45 * (Weapons.adsT || 0)); this.camera.updateProjectionMatrix();
   },
+  // ===== حماية الصفحة من الإغلاق =====
+  // الانخفاض بزر Ctrl مع المشي بزر W هو نفسه اختصار المتصفح لإغلاق الصفحة، فكانت تُغلق في وسط اللعب.
+  // في ملء الشاشة تُحجز لوحة المفاتيح للعبة فلا يعمل أي اختصار، وحيث لا يمكن الحجز (داخل الدرس مثلاً) يسأل المتصفح قبل الإغلاق
+  guard(on) { window.onbeforeunload = on && !Touch.enabled ? (e) => { e.preventDefault(); e.returnValue = ''; return ''; } : null; },
+  lockKeys(on) { try { const k = navigator.keyboard; if (k && k.lock) { if (on) k.lock().catch(() => {}); else k.unlock(); } } catch (e) { /* */ } },
+  enterFullscreen() {
+    if (inLesson || Touch.enabled || this.testMode) return; const de = document.documentElement, on = () => { if (this.state === 'playing') this.lockKeys(true); };
+    try { if (document.fullscreenElement) { on(); return; } const p = de.requestFullscreen && de.requestFullscreen({ navigationUI: 'hide' }); if (p && p.then) p.then(on).catch(() => {}); } catch (e) { /* */ }
+  },
+  exitFullscreen() { this.lockKeys(false); try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) { /* */ } },
+  // توقفت بطاقة الرسوم (ذاكرة ممتلئة أو تعريف أُعيد تشغيله): نعيد فتح اللعبة وحدنا بالصور الأخفّ بدل شاشة سوداء
+  onGpuLost() {
+    if (this.lost) return; this.lost = true; const n = +(/#gpu(\d)/.exec(location.hash) || [0, 0])[1]; store.set('lite', Date.now()); this.guard(false); Input.unlock();
+    if (n < 2) { location.hash = 'gpu' + (n + 1); setTimeout(() => location.reload(), 400); return; } this.state = 'done'; post({ t: 'fail' }); $('#loading').classList.remove('hide'); $('#loading').innerHTML = '<div class="lerr">توقفت بطاقة الرسوم في هذا الجهاز. أغلق البرامج الأخرى ثم افتح اللعبة من جديد.</div>';
+  },
   start() {
     SFX.init(); SFX.resume(); SFX.startAmbience(); SFX.duckInit(); this.slowT = 0;
     $('#loading').classList.add('hide'); $('#end').classList.remove('show'); $('#pause').classList.remove('show');
@@ -143,17 +160,17 @@ const Game = {
     Planes.reset(); Projectiles.clear(); FX.clear(); Touch.reset(); Player.reset(); Player.pitch = 0.3; Weapons.setup();
     HUD.reset(); HUD.show(true); this.state = 'playing'; this.last = performance.now();
     this.updateGame(0.016); this.updateGame(0.016); // وضعية السلاح قبل أول صورة
-    window.focus(); if (!this.testMode) Input.lock();
+    window.focus(); if (!this.testMode) Input.lock(); this.guard(true); this.enterFullscreen();
     post({ t: 'start' });
   },
   pause() {
     if (this.state !== 'playing') return;
-    this.state = 'paused'; Input.down.clear(); Input.fireHeld = Input.adsHeld = false; Touch.reset(); SFX.stopGuns(); Input.unlock();
+    this.state = 'paused'; Input.down.clear(); Input.fireHeld = Input.adsHeld = false; Touch.reset(); SFX.stopGuns(); Input.unlock(); this.lockKeys(false);
     $('#pause').classList.add('show'); $('#sensVal').textContent = Input.sens.toFixed(2); $('#sens').value = Input.sens;
   },
   resume() {
     if (this.state !== 'paused') return;
-    $('#pause').classList.remove('show'); this.state = 'playing'; SFX.resume(); window.focus(); if (!this.testMode) Input.lock(); this.last = performance.now();
+    $('#pause').classList.remove('show'); this.state = 'playing'; SFX.resume(); window.focus(); if (!this.testMode) Input.lock(); this.enterFullscreen(); this.last = performance.now();
   },
   shootRay(o, d, dmg) {
     const ph = Planes.raycast(o, d, 400), wh = worldRaycast(o, d, ph ? ph.t : 400);
@@ -179,6 +196,7 @@ const Game = {
       this.unlockedT = canRun || Touch.portrait ? 0 : (this.unlockedT || 0) + raw;
       $('#clickToPlay').classList.toggle('show', this.unlockedT > 0.4);
       if (['playing', 'down', 'ending'].includes(this.state) && canRun && (!this.testMode || this.autoRun)) this.updateGame(dt);
+      else if (this.state === 'done') { Planes.update(dt); FX.update(dt); } // بعد انتهاء اللعبة يكمل آخر حطام اختفاءه ويسكت صوت ناره
       if (this.state !== 'paused' && this.state !== 'wait' || !this.drawn) { this.render(); this.drawn = true; }
     } catch (e) { console.error(e); }
     Input.endFrame();
@@ -190,7 +208,7 @@ const Game = {
     const fov = this.baseFov * (1 - 0.45 * Weapons.adsT);
     if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     this.camera.updateMatrixWorld();
-    Weapons.update(dt); Planes.update(dt); Projectiles.update(dt); FX.update(dt); HUD.update(real); Post.update(real); World.update(dt); SFX.listener(this.camera);
+    Weapons.update(dt); Planes.update(dt, real); Projectiles.update(dt); FX.update(dt); HUD.update(real); Post.update(real); World.update(dt); SFX.listener(this.camera);
     if (this.state === 'down') { this.endT -= dt; if (this.endT <= 0) this.revive(); }
     else if (this.state === 'ending') { this.endT -= dt; if (this.endT <= 0) this.finish(); }
   },

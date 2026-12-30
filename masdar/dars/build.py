@@ -39,7 +39,6 @@ hud = sub(hud, "for (const b of Bots.list) {", "for (const b of Planes.list) {\n
 hud = sub(hud, "b.pos.y + 1.1", "b.pos.y - 1.5")
 hud = sub(hud, "Math.abs(y) > 0.92", "Math.abs(y) > 1.05")
 hud = sub(hud, "this.dmgWrap.innerHTML = ''; this.feed.innerHTML = '';", "this.dmgWrap.innerHTML = '';")
-hud = sub(hud, "const info = Game.state === 'playing' && Weapons.cur !== 'he' ?", "const info = Game.state === 'playing' ?")
 hud = sub(hud, "Weapons.cur === 'he' || Weapons.state === 'reload' ? 0.35 : 1", "Weapons.state === 'reload' ? 0.35 : 1")
 hud = sub(hud, "this.vign = Math.min(0.85, this.vign + 0.25 + amount * 0.02);", "this.vign = Math.min(0.85, this.vign + 0.2 + amount * 0.02); Post.hurt = Math.min(1, Post.hurt + 0.35);")
 main = rd(f'{H}/src/12_main.js')
@@ -57,7 +56,7 @@ P = [('config', cfg), ('dars', rd(f'{H}/src/00_dars.js'))] + [(n, rd(f'{S}/{n}.j
 # ميزان الصوت: ضغط أخفّ ثم حدّ أعلى يمنع التشوّه، فيبقى الانفجار أقوى ما يُسمع
 au = rd(f'{S}/02_audio.js')
 au = sub(au, "comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 5;", "comp.threshold.value = -9; comp.knee.value = 8; comp.ratio.value = 3;")
-au = sub(au, "this.master.connect(comp); comp.connect(ctx.destination);", "const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -4; lim.knee.value = 2; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.12; const out = ctx.createGain(); out.gain.value = 0.86;\n    this.master.connect(comp); comp.connect(lim); lim.connect(out); out.connect(ctx.destination);")
+au = sub(au, "this.master.connect(comp); comp.connect(ctx.destination);", "const lim = this.lim = ctx.createDynamicsCompressor(); lim.threshold.value = -1.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.12; const out = ctx.createGain(); out.gain.value = 0.97;\n    this.master.connect(comp); comp.connect(lim); lim.connect(out); out.connect(ctx.destination);")
 P = [(n, au if n == '02_audio' else t_) for n, t_ in P]
 js = "(function(){\n'use strict';\n" + '\n'.join(f'// ---- {n} ----\n{t}' for n, t in P) + '\n})();'
 t = rd(f'{S}/template.html')

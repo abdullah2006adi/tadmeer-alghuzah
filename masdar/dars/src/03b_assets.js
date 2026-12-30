@@ -12,7 +12,8 @@ const Assets = {
   // صورة بلا أي معالجة من المتصفح (لقطات أنريل فيها ضوء فوق الشفافية، فلا يصح أن تُضرب به)
   async tex(name, o = {}) {
     const b = await this.get(name, 'blob'); let t;
-    try { t = new THREE.Texture(await createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' })); t.flipY = false; }
+    // تُحفظ الصورة في بطاقة الرسوم وحدها: نسختها في ذاكرة المتصفح تُحذف فور رفعها (كانت تشغل مئات الميغابايت بلا فائدة)
+    try { const im = await createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' }); t = new THREE.Texture(im); t.flipY = false; t.onUpdate = () => { t.onUpdate = null; im.close(); }; }
     catch (e) { t = await new THREE.TextureLoader().loadAsync(URL.createObjectURL(b)); }
     t.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.generateMipmaps = o.mip !== false; t.minFilter = o.mip === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.anisotropy = o.aniso || 1; if (o.repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t;
   },

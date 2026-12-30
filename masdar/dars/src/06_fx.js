@@ -212,9 +212,9 @@ const FX = {
     for (let i = 0; i < 26; i++) { const a = rand(0, 6.283), v = rand(7, 17) * s; this.puffs.spawn({ x: g.x + Math.cos(a) * s, y: by + rand(0.2, 0.7) * s, z: g.z + Math.sin(a) * s, vx: Math.cos(a) * v, vy: rand(0.2, 1.6), vz: Math.sin(a) * v, s0: rand(1, 1.8) * s, s1: rand(4.2, 7) * s, life: rand(1.6, 3.2), c: [0.36, 0.29, 0.2], a: 0.55, drag: 2.3 }); }
     this.burst(g.clone().setY(by + 0.6), 130, 30 * Math.sqrt(s), 0.3, 0.02, 1.3);
     for (let i = 0; i < 26; i++) { const a = rand(0, 6.283), v = rand(4, 16) * Math.sqrt(s); this.bit(g.clone().setY(by + 0.8), new V3(Math.cos(a) * v, rand(6, 19) * Math.sqrt(s), Math.sin(a) * v), rand(0.1, 0.5) * s, rand(2, 4.2), i < 8 ? rand(0.9, 1.6) * s : 0); }
-    if (by < 0.6) this.burn(g, 11 * s); this.flashLight(g.clone().setY(by + 3 * s), 900 * s, 1.1, 0xff8a38); this.blastFeel(g.setY(by + 2), 1.35 * s);
+    const mark = by < 0.6 ? this.burn(g, 11 * s) : null; this.flashLight(g.clone().setY(by + 3 * s), 900 * s, 1.1, 0xff8a38); this.blastFeel(g.setY(by + 2), 1.35 * s); return mark;
   },
-  burn(p, size) { const b = this.burns[this.burnI++ % this.burns.length]; b.position.set(p.x, (WORLD.floorAt && p.y < 0.6 ? Math.max(0, p.y) : 0) + 0.02 + (this.burnI % 4) * 0.004, p.z); b.scale.set(size, 1, size); b.rotation.y = rand(0, 6); b.visible = true; },
+  burn(p, size) { const b = this.burns[this.burnI++ % this.burns.length]; b.position.set(p.x, (WORLD.floorAt && p.y < 0.6 ? Math.max(0, p.y) : 0) + 0.02 + (this.burnI % 4) * 0.004, p.z); b.scale.set(size, 1, size); b.rotation.y = rand(0, 6); b.visible = true; b.material.opacity = 1; const id = b.userData.id = this.burnI; return (k) => { if (b.userData.id === id) { b.material.opacity = k; b.visible = k > 0; } }; },
 };
 const _zAxis = new V3(0, 0, 1);
 const dirRand = (v) => { let l; do { v.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)); l = v.lengthSq(); } while (l > 1 || l < 0.01); return v.divideScalar(Math.sqrt(l)); };

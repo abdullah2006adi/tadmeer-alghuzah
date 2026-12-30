@@ -1,4 +1,4 @@
-# أسئلة سترايك
+# تدمير الغزاة
 
 اللعبة: https://abdullah2006adi.github.io/asilat-strike/
 

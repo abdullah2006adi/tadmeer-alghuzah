@@ -43,12 +43,12 @@ const Planes = {
   },
   // خامة طائرة تحترق: سواد يزحف على الدهان بنقش عشوائي، وحوافه جمر متوهّج
   burnMaterial() {
-    const m = this.jetMesh.material.clone(); m.side = THREE.DoubleSide; const u = { value: 0 }; m.userData.burn = u;
+    const m = this.jetMesh.material.clone(); m.side = THREE.DoubleSide; const u = { value: 0 }, ash = { value: 0 }; m.userData.burn = u; m.userData.ash = ash;
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uBurn = u; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + this.grade).replace('#include <common>', '#include <common>\nuniform float uBurn; varying vec3 vOP;\nfloat bh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\nfloat bn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(bh(i), bh(i + vec3(1,0,0)), f.x), mix(bh(i + vec3(0,1,0)), bh(i + vec3(1,1,0)), f.x), f.y), mix(mix(bh(i + vec3(0,0,1)), bh(i + vec3(1,0,1)), f.x), mix(bh(i + vec3(0,1,1)), bh(i + vec3(1,1,1)), f.x), f.y), f.z); }')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat bq = bn(vOP * 9.0) * 0.55 + bn(vOP * 24.0) * 0.3 + bn(vOP * 60.0) * 0.15; float bk = smoothstep(bq - 0.05, bq + 0.12, uBurn * 1.15); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.010) * (0.6 + bq), bk); totalEmissiveRadiance *= 1.0 - bk; float be = smoothstep(0.055, 0.0, abs(uBurn * 1.15 - bq)) * step(0.02, uBurn) * (1.0 - smoothstep(0.92, 1.0, uBurn)); totalEmissiveRadiance += vec3(2.1, 0.42, 0.04) * be * be * (0.3 + bn(vOP * 90.0));');
-    }; m.customProgramCacheKey = () => 'jetburn'; return m;
+      sh.uniforms.uBurn = u; sh.uniforms.uAsh = ash; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + this.grade).replace('#include <common>', '#include <common>\nuniform float uBurn, uAsh; varying vec3 vOP;\nfloat bh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\nfloat bn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(bh(i), bh(i + vec3(1,0,0)), f.x), mix(bh(i + vec3(0,1,0)), bh(i + vec3(1,1,0)), f.x), f.y), mix(mix(bh(i + vec3(0,0,1)), bh(i + vec3(1,0,1)), f.x), mix(bh(i + vec3(0,1,1)), bh(i + vec3(1,1,1)), f.x), f.y), f.z); }')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat bq = bn(vOP * 9.0) * 0.55 + bn(vOP * 24.0) * 0.3 + bn(vOP * 60.0) * 0.15; float bk = smoothstep(bq - 0.05, bq + 0.12, uBurn * 1.15); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.010) * (0.6 + bq), bk); totalEmissiveRadiance *= 1.0 - bk; float be = smoothstep(0.055, 0.0, abs(uBurn * 1.15 - bq)) * step(0.02, uBurn) * (1.0 - smoothstep(0.92, 1.0, uBurn)); totalEmissiveRadiance += vec3(2.1, 0.42, 0.04) * be * be * (0.3 + bn(vOP * 90.0)); if (uAsh > 0.0) { float as = 0.16 + uAsh * 0.74; if (bq < as) discard; totalEmissiveRadiance += vec3(3.4, 0.8, 0.09) * smoothstep(0.075, 0.0, bq - as); }');
+    }; m.customProgramCacheKey = () => 'jetburn2'; return m;
   },
   reset() {
     for (const p of this.list) this.disposePlane(p);
@@ -152,13 +152,13 @@ const Planes = {
     });
     group.position.copy(p.pos); this.scene.add(group);
     p.engine = SFX.engine(p.pos);
-    this.list.push(p); HUD.addQuestion(p);
+    p.k = Game.k; this.list.push(p); HUD.addQuestion(p);
     return p;
   },
   boardWorld(p, i) { p.group.updateMatrixWorld(true); return p.boards[i].text.getWorldPosition(new V3()); },
   centerWorld(p) { return p.group.getWorldPosition(new V3()); },
   current() { return this.list.find((p) => !p.answered && (p.state === 'enter' || p.state === 'hover')); },
-  update(dt) {
+  update(dt, real = dt) {
     const diff = Game.diff, cam = Game.camera;
     if (Game.state === 'playing' && !this.current()) {
       this.spawnT -= dt;
@@ -213,15 +213,14 @@ const Planes = {
       }
       if (p.engine) p.engine.update(p.pos.x, p.pos.y, p.pos.z, p.vel.length());
     }
-    this.updateChunks(dt); this.updateWrecks(dt);
+    this.updateChunks(dt); this.updateWrecks(real);
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const f = this.falling[i]; f.t += dt; f.vel.y -= 9.8 * dt; f.o.position.addScaledVector(f.vel, dt); const F = WORLD.floorAt && !f.flat ? f.f = this.under(f.o.position, f.vel) : f.f || 0;
       f.o.rotation.x += f.av.x * dt; f.o.rotation.y += f.av.y * dt; f.o.rotation.z += f.av.z * dt;
       if (f.o.position.y < F + 0.35 && f.vel.y < 0) { if (!f.hit) { f.hit = true; SFX.metal(f.o.position, 0.7); const q = f.o.position.clone().setY(F + 0.05); FX.sparks(q, 12, null, 5); for (let k = 0; k < 7; k++) FX.puffs.spawn({ x: q.x + rand(-2, 2), y: F + 0.2, z: q.z + rand(-1, 1), vx: rand(-2.5, 2.5), vy: rand(0.4, 1.4), vz: rand(-2.5, 2.5), s0: 0.6, s1: rand(2, 3.4), life: rand(0.9, 1.7), c: [0.38, 0.31, 0.22], a: 0.5, drag: 2 }); }
         f.o.position.y = F + 0.35; f.vel.set(f.vel.x * 0.35, Math.abs(f.vel.y) * 0.24, f.vel.z * 0.35); f.av.multiplyScalar(0.4); if (f.vel.y < 0.6) { f.vel.set(0, 0, 0); f.av.set(0, 0, 0); f.flat = 1; } }
       if (f.flat) { f.vel.y = 0; f.o.position.y = F + 0.35; f.o.quaternion.slerp(_flatQ, Math.min(1, dt * 7)); }
-      if (f.t > 6) f.o.scale.multiplyScalar(Math.max(0.0001, 1 - dt * 4));
-      if (f.t > 6.8) { this.disposeFall(f); this.falling.splice(i, 1); }
+      if (f.hit || f.t > 5) f.lie = (f.lie || 0) + dt; const left = this.GONE - (f.lie || 0); if (left < 0.45) { if (!f.end) { f.end = f.o.scale.x; this.vanish(f.o.position, 0.7); } f.o.scale.setScalar(f.end * clamp(left / 0.45, 0.001, 1)); } if (left <= 0) { this.disposeFall(f); this.falling.splice(i, 1); }
     }
   },
   hoverTarget(p, diff) {
@@ -263,7 +262,7 @@ const Planes = {
       }
       // جسم الطائرة: صندوق للجسم وصندوق للجناحين
       _pi.copy(p.body.matrixWorld).invert(); const lo = _pa.copy(o).applyMatrix4(_pi), ld = _pb.copy(d).transformDirection(_pi);
-      for (const [hx, y0, y1, z0, z1] of [[1.5, -1.2, 1.7, -8, 6.1], [6.6, -1, 0.5, -5.1, 0.7]]) {
+      for (const [hx, y0, y1, z0, z1] of this.BOX) {
         let t0 = 0, t1 = maxT, ok = true;
         for (const [a, da, mn, mx] of [[lo.x, ld.x, -hx, hx], [lo.y, ld.y, y0, y1], [lo.z, ld.z, z0, z1]]) {
           if (Math.abs(da) < 1e-6) { if (a < mn || a > mx) ok = false; continue; }
@@ -301,13 +300,13 @@ const Planes = {
     const o = b.node; this.scene.attach(o); // تسقط اللوحة وحدها وتبقى السلسلة معلّقة
     this.falling.push({ o, b, t: 0, vel: p.vel.clone().multiplyScalar(0.3).add(extra || new V3(rand(-1, 1), 1.2, rand(-1, 1))), av: new V3(rand(-2, 2), rand(-1.2, 1.2), rand(-2.2, 2.2)) });
   },
-  answer(p, i, nade) {
+  answer(p, i) {
     if (p.answered || p.tried.includes(i)) return;
-    const ok = i === p.correct, at = nade || this.boardWorld(p, i); p.tried.push(i); this.markBoard(p, i, ok); HUD.markAnswer(p, i, ok);
-    if (ok) { p.answered = true; HUD.resolveQuestion(p, true); if (nade) this.kill(p, at, true); else p.events.push({ t: 0.18, fn: () => this.kill(p, at, false) }); Game.onCorrect(p); }
+    const ok = i === p.correct, at = this.boardWorld(p, i); p.tried.push(i); this.markBoard(p, i, ok); HUD.markAnswer(p, i, ok);
+    if (ok) { p.answered = true; HUD.resolveQuestion(p, true); p.events.push({ t: 0.18, fn: () => this.kill(p, at, false) }); Game.onCorrect(p); }
     else {
-      const side = Math.sign(p.boards[i].pivot.position.x) || (Math.random() < 0.5 ? -1 : 1); p.joltV.z += side * (nade ? 2.6 : 1.1); p.joltV.x += nade ? 1.4 : 0.5; if (nade) p.hurt = 1;
-      p.events.push({ t: nade ? 0 : 0.3, fn: () => { this.detachBoard(p, i, nade ? this.boardWorld(p, i).sub(nade).normalize().multiplyScalar(7).add(new V3(0, 3, 0)) : null); FX.sparks(this.centerWorld(p), 8, null, 5); } });
+      const side = Math.sign(p.boards[i].pivot.position.x) || (Math.random() < 0.5 ? -1 : 1); p.joltV.z += side * 1.1; p.joltV.x += 0.5;
+      p.events.push({ t: 0.3, fn: () => { this.detachBoard(p, i, null); FX.sparks(this.centerWorld(p), 8, null, 5); } });
       p.fireT = Math.max(p.fireT, 1.8); Game.onWrong(p, i); if (p.tried.length >= p.n - 1) this.lose(p); // لم يبق إلا الصحيح: يُكشف الجواب وتنصرف الطائرة
     }
   },
@@ -317,13 +316,13 @@ const Planes = {
     for (const n in this.partGeo) { const q = new THREE.Mesh(this.partGeo[n], p.mat); q.matrixAutoUpdate = false; q.matrix.copy(m.matrixWorld); q.frustumCulled = false; hold.add(q); p.parts[n] = q; }
   },
   breakOff(p, n, vel, spin) {
-    const q = p.parts[n]; if (!q) return null; delete p.parts[n]; p.group.updateMatrixWorld(true); const c = this.partAt[n].clone().applyMatrix4(p.body.matrixWorld), o = new THREE.Group(); o.position.copy(c); p.body.getWorldQuaternion(o.quaternion); this.scene.add(o); o.updateMatrixWorld(true); q.matrixAutoUpdate = true; o.attach(q); q.updateMatrix();
+    const q = p.parts[n]; if (!q) return null; delete p.parts[n]; p.group.updateMatrixWorld(true); const c = this.partAt[n].clone().applyMatrix4(p.body.matrixWorld), o = new THREE.Group(); o.position.copy(c); p.body.getWorldQuaternion(o.quaternion); this.scene.add(o); o.updateMatrixWorld(true); q.matrix.decompose(q.position, q.quaternion, q.scale); q.matrixAutoUpdate = true; o.attach(q); q.updateMatrix();
     const k = { o, n, vel, spin, t: 0, heat: 1, rest: false, mat: p.mat, tt: 0 }; this.chunks.push(k); return k;
   },
   kill(p, at, nade) {
     if (p.state === 'dying') return; const c = this.centerWorld(p), away = c.clone().sub(Player.pos).setY(0).normalize(), sideV = new V3(-away.z, 0, away.x), side = Math.random() < 0.5 ? -1 : 1;
     if (p.engine) { p.engine.stop(); p.engine = null; } this.toParts(p); p.state = 'dying'; p.t = 0; p.hurt = 0; p.mat.userData.burn.value = 0.12;
-    const s = nade ? 1.25 : 0.95, e = nade ? at.clone().lerp(c, 0.35) : c.clone().lerp(at, 0.3); if (nade) FX.after(0.13, () => { const q = this.centerWorld(p); FX.airburst(q, 1.2); SFX.airBoom(q, 1.0); }); else { FX.airburst(e, s); SFX.airBoom(e, s); }
+    const s = nade ? 1.25 : 0.95, e = nade ? at.clone().lerp(c, 0.35) : c.clone().lerp(at, 0.3); if (nade) FX.after(0.13, () => { const q = this.centerWorld(p); FX.airburst(q, 1.2); SFX.jetBoom(q); }); else { FX.airburst(e, s); SFX.jetBoom(e); }
     if (!nade) FX.after(0.16, () => { const q = c.clone().add(new V3(rand(-2, 2), 0.4, rand(-2, 2))); FX.airburst(q, 0.6); });
     // تتطاير اللوحات بعيداً عن مركز الانفجار
     p.boards.forEach((b, k) => { if (!b.attached) return; const d = this.boardWorld(p, k).sub(e).normalize(); this.detachBoard(p, k, d.multiplyScalar(nade ? 9 : 5).add(new V3(0, nade ? 4 : 2.5, 0)).addScaledVector(away, 2)); });
@@ -342,20 +341,20 @@ const Planes = {
   stepDying(p, dt) {
     p.vel.y -= 9.8 * dt; p.pos.addScaledVector(p.vel, dt); p.bank += p.rollV * dt; p.pitchV += dt * 0.34; p.mat.userData.burn.value = Math.min(0.72, 0.12 + p.t * 0.34); p.group.position.copy(p.pos);
     const pitch = Math.min(0.95, p.rot0.x + p.t * p.pitchV); p.body.rotation.set(pitch, p.yaw + p.t * p.rollV * 0.35, p.bank, 'YXZ'); this.trail(p.pos, p.vel, dt, p, 1); if (p.fall) p.fall.update(p.pos, p.vel.length());
-    p.popT = (p.popT == null ? 0.55 : p.popT) - dt; if (p.popT <= 0) { p.popT = rand(0.45, 0.8); const q = p.pos.clone().add(new V3(rand(-2.5, 2.5), rand(-0.5, 0.5), rand(-2.5, 2.5))); FX.shot('boomA', q, 2.8, { rot: rand(0, 6), tail: 0.3 }); FX.burst(q, 16, 11); SFX.pop(q); }
+    p.popT = (p.popT == null ? 0.55 : p.popT) - dt; if (p.popT <= 0) { p.popT = rand(0.45, 0.8); const q = p.pos.clone().add(new V3(rand(-2.5, 2.5), rand(-0.5, 0.5), rand(-2.5, 2.5))); FX.shot('boomA', q, 2.8, { rot: rand(0, 6), tail: 0.3 }); FX.burst(q, 16, 11); }
     // يرتطم حين تلمس المقدمة الأرض
     if (WORLD.floorAt ? this.touch(p, pitch) : p.pos.y - 6.6 * Math.sin(pitch) < 0.5) { this.crash(p); return true; } return false;
   },
   crash(p) {
-    p.group.updateMatrixWorld(true); const g = new V3(0, 0, 4).applyMatrix4(p.body.matrixWorld); if (WORLD.floorAt) this.crashSpot(p, g); else g.setY(0); FX.groundBlast(g.clone(), 1.1); SFX.crash(g); if (p.fall) { p.fall.stop(); p.fall = null; } p.mat.userData.burn.value = 0.8; const h = p.vel.clone().setY(0);
+    p.group.updateMatrixWorld(true); const g = new V3(0, 0, 4).applyMatrix4(p.body.matrixWorld); if (WORLD.floorAt) this.crashSpot(p, g); else g.setY(0); const mark = FX.groundBlast(g.clone(), 1.1); SFX.jetBoom(g); if (p.fall) { p.fall.stop(); p.fall = null; } p.mat.userData.burn.value = 0.8; const h = p.vel.clone().setY(0);
     for (const n of ['wl', 'wr', 'tail']) this.breakOff(p, n, h.clone().multiplyScalar(rand(0.5, 1.1)).add(new V3(rand(-6, 6), rand(2.5, 5.5), rand(-6, 6))), new V3(rand(-2.5, 2.5), rand(-3, 3), rand(-2.5, 2.5)));
     const b = this.breakOff(p, 'body', h.clone().multiplyScalar(0.75).add(new V3(0, -3, 0)), new V3(-0.8, rand(-0.8, 0.8), rand(-1, 1))); b.main = true;
-    while (this.wrecks.length > 1) this.endWreck(this.wrecks.shift()); const w = { p: g, f: g.y, t: 0, body: b, fx: [], end: false }; this.wrecks.push(w); Game.slow(0.45, 0.4);
+    this.wrecks.push({ p: g, f: g.y, t: 0, body: b, mat: p.mat, mark, fx: [], end: false }); Game.slow(0.45, 0.4);
   },
   updateChunks(dt) {
     for (let i = this.chunks.length - 1; i >= 0; i--) {
-      const c = this.chunks[i], F = WORLD.floorAt && !c.gone && !c.rest ? c.f = this.under(c.o.position, c.vel) : c.f || 0; c.t += dt; if (c.gone) { c.o.position.y -= dt * 0.5; c.goneT = (c.goneT || 0) + dt; if (c.goneT > 3.5) { this.scene.remove(c.o); this.chunks.splice(i, 1); } continue; }
-      if (c.rest) { if (c.heat > 0 && (c.heat -= dt * 0.16) > 0.1 && Math.random() < dt * 7) FX.puffs.spawn({ x: c.o.position.x + rand(-1, 1), y: F + 0.4, z: c.o.position.z + rand(-1, 1), vy: rand(0.9, 1.8), s0: 0.7, s1: 3, life: 1.9, c: [0.06, 0.057, 0.054], a: 0.6 * c.heat, h: c.heat, hd: 0.3 }); continue; }
+      const c = this.chunks[i], F = WORLD.floorAt && !c.rest ? c.f = this.under(c.o.position, c.vel) : c.f || 0; c.t += dt;
+      if (c.rest) { if (c.heat > 0 && (c.heat -= dt * 0.16) > 0.1 && !c.mat.userData.ash.value && Math.random() < dt * 7) FX.puffs.spawn({ x: c.o.position.x + rand(-1, 1), y: F + 0.4, z: c.o.position.z + rand(-1, 1), vy: rand(0.9, 1.8), s0: 0.7, s1: 3, life: 1.9, c: [0.06, 0.057, 0.054], a: 0.6 * c.heat, h: c.heat, hd: 0.3 }); continue; }
       if (c.lie) { c.o.quaternion.slerp(c.lie, 1 - Math.exp(-5.5 * dt)); if (c.o.position.y < F + 0.5 && Math.hypot(c.vel.x, c.vel.z) > 2 && Math.random() < 0.5) FX.sparks(c.o.position, 2, null, 5); if (c.t > 1 && c.o.position.y <= F + 0.46 && Math.abs(c.vel.y) < 1.4 && c.o.quaternion.angleTo(c.lie) < 0.03) { c.rest = true; c.o.position.y = F + 0.45; continue; } }
       c.vel.y -= 12 * dt; c.o.position.addScaledVector(c.vel, dt); c.o.rotation.x += c.spin.x * dt; c.o.rotation.y += c.spin.y * dt; c.o.rotation.z += c.spin.z * dt; if (!c.main && c.t < 2.4) this.trail(c.o.position, c.vel, dt * 0.55, c, 0.55);
       if (c.o.position.y < F + 0.45 && c.vel.y < 0) {
@@ -364,22 +363,59 @@ const Planes = {
       }
     }
   },
+  // بعد اكتمال السقوط بخمس ثوانٍ لا يبقى من الطائرة شيء: تخمد النار، ويتآكل الحطام رماداً متوهجاً، ويزول أثر الاحتراق
+  GONE: 5,
   updateWrecks(dt) {
-    for (const w of this.wrecks) { w.t += dt; if (!w.fx.length && w.t > 0.9) { const p = w.body.o.position; w.fx.push(FX.shot('column', new V3(p.x, w.f - 0.2, p.z), 10.5, { op: 1 }), FX.shot('flames', new V3(p.x + 1.4, w.f - 0.12, p.z + 0.8), 6.4, { op: 1 }), FX.shot('flames', new V3(p.x - 1.6, w.f - 0.12, p.z - 0.5), 5, { flip: true })); w.snd = SFX.fire(p); } if (w.t > 0.9 && Math.random() < dt * 6) FX.sp.spawn(w.body.o.position.x + rand(-1.5, 1.5), w.f + 0.6, w.body.o.position.z + rand(-1, 1), rand(-1, 1), rand(3, 6), rand(-1, 1), rand(0.8, 1.6), 0.01, 1.5, 0.9); }
+    for (let i = this.wrecks.length - 1; i >= 0; i--) {
+      const w = this.wrecks[i], p = w.body.o.position, left = this.GONE - (w.t += dt);
+      if (!w.fx.length && w.t > 0.9) { w.fx.push(FX.shot('column', new V3(p.x, w.f - 0.2, p.z), 10.5, { op: 1 }), FX.shot('flames', new V3(p.x + 1.4, w.f - 0.12, p.z + 0.8), 6.4, { op: 1 }), FX.shot('flames', new V3(p.x - 1.6, w.f - 0.12, p.z - 0.5), 5, { flip: true })); w.snd = SFX.fire(p); }
+      if (w.t > 0.9 && left > 0.7 && Math.random() < dt * 6) FX.sp.spawn(p.x + rand(-1.5, 1.5), w.f + 0.6, p.z + rand(-1, 1), rand(-1, 1), rand(3, 6), rand(-1, 1), rand(0.8, 1.6), 0.01, 1.5, 0.9);
+      if (left < 1.1 && !w.end) { w.end = true; this.endWreck(w); }
+      if (left < 0.9) { w.mat.userData.ash.value = clamp(1 - left / 0.9, 0.001, 1); if (w.mark) w.mark(clamp(left / 0.9, 0, 1)); if (!w.puff && left < 0.75) { w.puff = true; for (const c of this.chunks) if (c.mat === w.mat) this.vanish(c.o.position, c.main ? 1.5 : 0.9); } }
+      if (left <= 0) { for (let k = this.chunks.length - 1; k >= 0; k--) if (this.chunks[k].mat === w.mat) { this.scene.remove(this.chunks[k].o); this.chunks.splice(k, 1); } this.disposeWreck(w); this.wrecks.splice(i, 1); }
+    }
   },
-  endWreck(w) { w.fx.forEach((f) => f.stop()); if (w.snd) w.snd.stop(); for (const c of this.chunks) if (c.mat === w.body.mat) c.gone = true; },
+  // نفثة دخان خفيفة وجمر متطاير يغطيان لحظة الاختفاء
+  vanish(p, k) {
+    for (let i = 0; i < 4; i++) FX.puffs.spawn({ x: p.x + rand(-1.2, 1.2) * k, y: p.y + rand(0, 0.7) * k, z: p.z + rand(-1.2, 1.2) * k, vx: rand(-0.5, 0.5), vy: rand(0.7, 1.5), vz: rand(-0.5, 0.5), s0: 0.9 * k, s1: 3 * k, life: rand(0.8, 1.2), c: [0.1, 0.095, 0.09], a: 0.42, drag: 0.8 });
+    for (let i = 0; i < 9 * k; i++) FX.sp.spawn(p.x + rand(-1.4, 1.4) * k, p.y + rand(0, 0.6), p.z + rand(-1.4, 1.4) * k, rand(-0.8, 0.8), rand(1, 3.2), rand(-0.8, 0.8), rand(0.5, 1.1), 0.009, 1.2, 0.9);
+  },
+  endWreck(w) { w.fx.forEach((f) => f.stop()); if (w.snd) { w.snd.stop(); w.snd = null; } },
   disposeWreck(w) { w.fx.forEach((f) => f.kill()); if (w.snd) w.snd.stop(); },
-  // ===== القنبلة =====
-  nadeTarget(o, d) { const h = this.raycast(o, d, 120, 1.1); if (!h) return null; const p = h.plane, l = h.part === 'board' ? p.boards[h.board].node.worldToLocal(h.point.clone()) : p.group.worldToLocal(h.point.clone()); return { p, board: h.part === 'board' ? h.board : -1, l, point: h.point.clone() }; },
-  nadePoint(h) { const b = h.board >= 0 ? h.p.boards[h.board] : null; if (h.p.state !== 'enter' && h.p.state !== 'hover') return h.point; if (b && !b.attached) return h.point; h.p.group.updateMatrixWorld(true); return h.point = (b ? b.node : h.p.group).localToWorld(h.l.clone()); },
-  // أقرب لوحة إلى الانفجار هي الجواب
+  // ===== القنبلة المساعدة: إن أصابت الطائرة أو انفجرت قريباً منها دمّرتها فوراً، وحُسبت الإجابة صحيحة أياً كانت اللوحة =====
+  BOX: [[1.5, -1.2, 1.7, -8, 6.1], [6.6, -1, 0.5, -5.1, 0.7]], // البدن والجناحان بإحداثيات الطائرة
+  NEAR: 6, BLAST: 7, FUSE: 5, // بالأمتار من أقرب جزء: خط التصويب، ومدى الانفجار، وصاعق الاقتراب
+  // كل طائرة ما زالت في الجو، ومنها التي ضاع سؤالها وهي تنصرف
+  inAir(p) { return p.state !== 'dying' && (!p.answered || p.lost); },
+  // المسافة بين نقطة وأقرب جزء من الطائرة: البدن أو الجناحان أو لوحة معلّقة
+  gap(p, q, fresh = true) {
+    if (fresh) p.group.updateMatrixWorld(true); let d = Infinity; const l = _pa;
+    for (const b of p.boards) if (b.attached) { b.text.worldToLocal(l.copy(q)); d = Math.min(d, Math.hypot(Math.max(0, Math.abs(l.x) - BW / 2), Math.max(0, Math.abs(l.y) - BH / 2), l.z)); }
+    p.body.worldToLocal(l.copy(q)); for (const [hx, y0, y1, z0, z1] of this.BOX) d = Math.min(d, Math.hypot(Math.max(0, Math.abs(l.x) - hx), Math.max(0, y0 - l.y, l.y - y1), Math.max(0, z0 - l.z, l.z - z1)));
+    return d;
+  },
+  // إلى أين تطير القنبلة: ما تحت علامة التصويب، فإن مرّ خط التصويب قريباً من الطائرة فإلى أقرب موضع منها عليه
+  nadeTarget(o, d) {
+    const h = this.raycast(o, d, 120, 1.1); if (h) { const p = h.plane, on = h.part === 'board' ? p.boards[h.board].node : p.group; return { p, on, board: h.part === 'board' ? h.board : -1, l: on.worldToLocal(h.point.clone()), point: h.point.clone() }; }
+    const w = worldRaycast(o, d, 100), end = w ? w.t - 0.3 : 100, q = new V3(); let best = null;
+    for (const p of this.list) { if (!this.inAir(p)) continue; p.group.updateMatrixWorld(true); for (let t = 2; t <= end; t += 0.35) { const g = this.gap(p, q.copy(o).addScaledVector(d, t), false); if (g <= this.NEAR && (!best || g < best.g - 0.01)) best = { g, p, t }; } }
+    if (!best) return null; const point = o.clone().addScaledVector(d, best.t); return { p: best.p, on: best.p.group, board: -1, l: best.p.group.worldToLocal(point.clone()), point };
+  },
+  // الهدف يتحرك مع الطائرة حتى تصله القنبلة
+  nadePoint(h) { if (!this.inAir(h.p) || !this.list.includes(h.p) || (h.board >= 0 && !h.p.boards[h.board].attached)) return h.point; h.p.group.updateMatrixWorld(true); return h.point = h.on.localToWorld(h.l.clone()); },
+  // قنبلة طائرة بقوسها الطبيعي مرّت قريباً من طائرة: تنفجر عندها
+  nadeClose(q) { return this.list.some((p) => this.inAir(p) && this.gap(p, q) < this.FUSE); },
   blast(at, hit) {
-    let best = null; for (const p of this.list) { if (p.answered || (p.state !== 'enter' && p.state !== 'hover')) continue; for (const b of p.boards) { if (!b.attached) continue; const d = this.boardWorld(p, b.i).distanceTo(at); if (d < (hit ? 14 : 4.5) && (!best || d < best.d)) best = { d, p, i: b.i }; } }
-    if (hit && hit.board >= 0 && hit.p.boards[hit.board].attached && !hit.p.answered) best = { p: hit.p, i: hit.board }; if (best) this.answer(best.p, best.i, at);
+    let best = null; for (const p of this.list) { if (!this.inAir(p)) continue; const d = hit && hit.p === p ? -1 : this.gap(p, at); if (d > this.BLAST) continue; const s = d < 0 ? -1 : d + (p.lost ? 50 : 0); if (!best || s < best.s) best = { s, p }; }
+    if (best) this.nadeKill(best.p, at);
+  },
+  nadeKill(p, at) {
+    const i = p.correct; p.events.length = 0; if (!p.tried.includes(i)) p.tried.push(i); this.markBoard(p, i, true); HUD.markAnswer(p, i, true);
+    p.answered = true; p.lost = false; HUD.resolveQuestion(p, true); this.kill(p, at, true); Game.onCorrect(p, true);
   },
   // ينتهي السؤال دون إجابة صحيحة: يظهر الجواب الصحيح ثم تنصرف الطائرة
   lose(p) {
-    if (p.answered) return; p.answered = true;
+    if (p.answered) return; p.answered = p.lost = true;
     p.events.push({ t: 0.5, fn: () => { this.markBoard(p, p.correct, true); HUD.markAnswer(p, p.correct, true); } });
     p.events.push({ t: 2.6, fn: () => { HUD.resolveQuestion(p, false); this.leave(p); } });
     Game.onLost(p); this.spawnT = 3.4;

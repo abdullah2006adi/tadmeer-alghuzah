@@ -305,7 +305,7 @@ const SFX = {
     comp.attack.value = 0.003; comp.release.value = 0.2;
     this.master = ctx.createGain();
     this.master.gain.value = this.enabled ? 0.85 : 0;
-    const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -4; lim.knee.value = 2; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.12; const out = ctx.createGain(); out.gain.value = 0.86;
+    const lim = this.lim = ctx.createDynamicsCompressor(); lim.threshold.value = -1.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.12; const out = ctx.createGain(); out.gain.value = 0.97;
     this.master.connect(comp); comp.connect(lim); lim.connect(out); out.connect(ctx.destination);
     this.sfxBus = ctx.createGain(); this.sfxBus.connect(this.master);
     // ضوضاء بيضاء
@@ -677,18 +677,35 @@ Object.assign(SFX, {
   pin(at = 0) { this.play('x_tink', { at, gain: 0.55, rate: 1.25 }); this.play('x_tink', { at: at + 0.09, gain: 0.3, rate: 1.7 }); },
   nadeBounce(p) { if (this.ctx) this.play('x_tink', { gain: 0.9, rate: 0.75, dest: this.panner(p, 5, 1.2) }); },
   metal(p, g = 1) { if (this.ctx) this.play('x_metal', { gain: 0.8 * g, rate: rand(0.75, 1.15), dest: this.panner(p, 12, 0.9), rev: 0.2 }); },
-  // الانفجار: جزء مجسّم من موضعه، وجزء عميق يملأ المكان، والصدى بعدهما. تخفت بقية الأصوات لحظة ثم تعود
-  // للانفجار مسار مستقل فوق بقية الأصوات، وعند وقوعه ينخفض كل ما عداه لحظةً ثم يعود
-  SFXV: 0.62,
-  boomPan(p, ref, roll) { const n = this.panner(p, ref, roll); n.disconnect(); n.connect(this.boomBus); return n; },
-  hush(at, k, back) { const t = this.ctx.currentTime + at, g = this.sfxBus.gain; g.cancelScheduledValues(this.ctx.currentTime); g.setValueAtTime(this.SFXV, t); g.linearRampToValueAtTime(this.SFXV * k, t + 0.03); g.linearRampToValueAtTime(this.SFXV, t + back); },
-  boomLayer(nm, p, g, near) {
-    if (!this.ctx || !this.boomBus) return; const d = p.distanceTo(Game.camera.position), at = Math.min(0.09, d / 340); this.play(nm, { at, gain: 1.5 * g, rate: rand(0.94, 1.05), dest: this.boomPan(p, near, 0.6), rev: 0.6 }); this.play(nm, { at, gain: 0.8 * g, rate: rand(0.9, 0.98), dest: this.boomBus }); this.hush(at, 0.3, 1.6);
-    const t = this.ctx.currentTime; if (this.duckG) { this.duckG.gain.cancelScheduledValues(t); this.duckG.gain.setValueAtTime(0.35, t + at + 0.05); this.duckG.gain.linearRampToValueAtTime(1, t + at + 1.5); }
+  // ===== أصوات صاحب اللعبة: تُشغَّل كما أعطاها، بلا طبقات مضافة ولا صدى ولا تغيير سرعة، وما بدأ منها لا يُقطع حتى ينتهي =====
+  RAW: 0.92, tails: [],
+  raw(nm, g = 1, p = null, o = {}) {
+    if (!this.ctx || !this.rawBus || !this.has(nm)) return null; let dest = this.rawBus;
+    if (p) { const cam = Game.camera, q = _v3.copy(p).sub(cam.position), d = q.length() || 1; g *= clamp(1.12 - d / 110, 0.65, 1); if (this.ctx.createStereoPanner) { const s = this.ctx.createStereoPanner(); s.pan.value = clamp(q.dot(_v4.setFromMatrixColumn(cam.matrixWorld, 0)) / d * 0.35, -0.35, 0.35); s.connect(dest); dest = s; } }
+    return this.play(nm, Object.assign({ gain: g, dest }, o));
   },
-  airBoom(p, s = 1) { this.boomLayer('x_air', p, Math.min(1.25, s), 20); if (s > 1.1 && this.has('u_boom')) this.play('u_boom', { gain: 1.3, dest: this.boomPan(p, 24, 0.55) }); },
-  crash(p) { this.boomLayer('x_ground', p, 1.2, 26); },
-  pop(p) { if (this.ctx) this.play('x_air', { gain: 0.5, rate: rand(1.35, 1.7), dest: this.panner(p, 14, 0.8), dur: 0.9 }); },
+  // صوت القنبلة الذي أعطاه صاحب اللعبة، وحده
+  nadeBoom(p) { this.raw('k_nade', 1.2, p); },
+  // تدمّر الطائرة: واحد من ثلاثة أصوات عشوائياً، ولا يتكرر الصوت نفسه مرتين متتاليتين
+  JET: [['k_jet1', 1.5], ['k_jet2', 1.05], ['k_jet3', 1.4]],
+  jetBoom(p) { let k = randInt(0, this.jetI == null ? 2 : 1); if (this.jetI != null && k >= this.jetI) k++; this.jetI = k; this.raw(this.JET[k][0], this.JET[k][1], p); return k; },
+  // الأسلحة: لكل ضغطة صوت طلقة كاملة بصداها، ومع استمرار الضغط مقطع الطلقات المتتابعة ثم صداه. step: موضع الطلقة الثانية في المقطع، lag: ما مضى على الطلقة الأخيرة عند أول ملف الصدى
+  GUNS: { ak: { one: 'k_ak1', body: 'k_akn', step: 0.105, loop: [2.5314, 3.4854], tail: 'k_akt', lag: 0.05, g: 0.53 }, deagle: { one: 'u_s_deagle', body: 'u_b_deagle', step: 0.15, loop: [0.35, 1.22], tail: 'u_b_deagle', from: 1.24, lag: 0, g: 0.66 } },
+  shot(kind, interval = 0.1, pressed = true) {
+    const G = this.GUNS[kind]; if (!this.ctx || !G || !this.has(G.one)) return; const now = this.ctx.currentTime, st = this.gun[kind] || (this.gun[kind] = { last: -9, burst: null, interval });
+    if (pressed || !this.has(G.body)) {
+      this.endBurst(kind); const n = this.raw(G.one, G.g); if (n) { this.tails.push(n); n.onended = () => { const i = this.tails.indexOf(n); if (i >= 0) this.tails.splice(i, 1); }; if (this.tails.length > 30) this.fade(this.tails.shift(), 0.4); }
+    } else if (!st.burst) { st.burst = this.raw(G.body, G.g, null, { off: G.step, loop: G.loop }); }
+    // احتياط: إن توقفت الطلقات لأي سبب انتهى المقطع وحده
+    st.last = now; st.interval = interval; clearTimeout(st.tm); if (st.burst) st.tm = setTimeout(() => this.endBurst(kind), 450);
+  },
+  // انتهى الضغط أو نفد المخزن: ينتقل المقطع إلى صدى طلقته الأخيرة قبل موعد الطلقة التالية
+  endBurst(kind) {
+    const st = this.gun[kind], G = this.GUNS[kind]; if (!st || !st.burst || !G) return; const b = st.burst, now = this.ctx.currentTime, at = Math.max(now, st.last + st.interval * 0.85), x = at + 0.035; st.burst = null;
+    try { b._g.gain.setValueAtTime(G.g, at); b._g.gain.linearRampToValueAtTime(0.0001, x); b.stop(x + 0.02); } catch (e) { /* */ }
+    const t = this.raw(G.tail, G.g, null, { at: at - now, off: (G.from || 0) + Math.max(0, at - st.last - G.lag) }); if (t) { t._g.gain.setValueAtTime(0.0001, at); t._g.gain.linearRampToValueAtTime(G.g, x); }
+  },
+  stopGuns() { for (const k in this.gun) this.endBurst(k); },
   rocketBoom(p) { if (this.ctx) this.play('x_air', { gain: 0.95, rate: rand(1.1, 1.2), dest: this.panner(p, 14, 0.8), rev: 0.35 }); },
   planeGun(p, gap) {
     if (!this.ctx) return; this.canI = ((this.canI || 0) + 1) % 3; this.play('x_can' + (this.canI + 1), { gain: 0.52, rate: rand(0.93, 1.06), dest: this.panner(p, 17, 0.75), rev: 0.18 });
@@ -700,10 +717,9 @@ Object.assign(SFX, {
   fire(p) { return this.loopAt('x_fire', p, 9, 0.5, 3.0, 1.1); },
   falling(p) { if (!this.ctx || !this.has('x_fall')) return null; const pn = this.panner(p, 24, 0.7), src = this.play('x_fall', { dest: pn, gain: 1.7 }), ctx = this.ctx; return { update: (q, v) => { const t = ctx.currentTime; if (pn.positionX) { pn.positionX.setTargetAtTime(q.x, t, 0.04); pn.positionY.setTargetAtTime(q.y, t, 0.04); pn.positionZ.setTargetAtTime(q.z, t, 0.04); } }, stop: () => { try { const t = ctx.currentTime; src._g.gain.setTargetAtTime(0.0001, t, 0.03); src.stop(t + 0.2); } catch (e) { /* */ } } }; },
   engine(pos) { const l = this.loopAt('x_jet', pos, 15, 0.26, 2.6, 1.0); if (!l) return null; const q = new V3(); return { update: (x, y, z, sp) => l.update(q.set(x, y, z), 0.88 + clamp(sp, 0, 40) * 0.011), stop: () => l.stop(0.12) }; },
-  duckInit() { if (this.duckG || !this.ctx) return; this.boomBus = this.ctx.createGain();
-    // تشبّع خفيف يملأ الانفجار فيُسمع هديره حتى من سماعة هاتف لا تُخرج الأصوات العميقة
-    const sh = this.ctx.createWaveShaper(), c = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i / 512 - 1) * 1.6; c[i] = Math.tanh(x * 1.25); } sh.curve = c; sh.oversample = '2x'; const pre = this.ctx.createGain(); pre.gain.value = 1 / 1.6; this.boomBus.connect(pre); pre.connect(sh); const post_ = this.ctx.createGain(); post_.gain.value = 1.25; sh.connect(post_); post_.connect(this.master);
-    this.sfxBus.gain.value = this.SFXV; this.duckG = this.ctx.createGain(); this.amb && (this.amb.disconnect(), this.amb.connect(this.duckG)); this.duckG.connect(this.master); },
+  // مسار مستقل لأصوات صاحب اللعبة: إلى الحدّ الأعلى مباشرةً فلا يغيّرها الضغط
+  duckInit() { if (this.rawBus || !this.ctx) return; this.rawBus = this.ctx.createGain(); this.rawBus.gain.value = this.enabled ? this.RAW : 0; this.rawBus.connect(this.lim); this.sfxBus.gain.value = 0.62; },
+  setEnabled(on) { this.enabled = on; store.set('sound', on); if (!this.ctx) return; const t = this.ctx.currentTime; this.master.gain.setTargetAtTime(on ? 0.85 : 0, t, 0.05); if (this.rawBus) this.rawBus.gain.setTargetAtTime(on ? this.RAW : 0, t, 0.05); },
   under() { this.nz({ dur: 0.5, type: 'lowpass', f: 300, g: 0.2 }); },
 });
 
@@ -733,14 +749,15 @@ const Assets = {
   init() { this.loader = new THREE.GLTFLoader(); this.loader.setMeshoptDecoder(THREE.MeshoptDecoder); },
   async get(name, type) {
     for (let k = 0; ; k++) {
-      try { const r = await fetch('assets/' + name + '?v=2612292104'); if (!r.ok) throw new Error(r.status); return await r[type || 'arrayBuffer'](); }
+      try { const r = await fetch('assets/' + name + '?v=2612302221'); if (!r.ok) throw new Error(r.status); return await r[type || 'arrayBuffer'](); }
       catch (e) { if (k >= 2) throw new Error('تعذّر تنزيل ملفات اللعبة، تأكد من الاتصال ثم أعد المحاولة'); await new Promise((s) => setTimeout(s, 700 * (k + 1))); }
     }
   },
   // صورة بلا أي معالجة من المتصفح (لقطات أنريل فيها ضوء فوق الشفافية، فلا يصح أن تُضرب به)
   async tex(name, o = {}) {
     const b = await this.get(name, 'blob'); let t;
-    try { t = new THREE.Texture(await createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' })); t.flipY = false; }
+    // تُحفظ الصورة في بطاقة الرسوم وحدها: نسختها في ذاكرة المتصفح تُحذف فور رفعها (كانت تشغل مئات الميغابايت بلا فائدة)
+    try { const im = await createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' }); t = new THREE.Texture(im); t.flipY = false; t.onUpdate = () => { t.onUpdate = null; im.close(); }; }
     catch (e) { t = await new THREE.TextureLoader().loadAsync(URL.createObjectURL(b)); }
     t.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.generateMipmaps = o.mip !== false; t.minFilter = o.mip === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.anisotropy = o.aniso || 1; if (o.repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t;
   },
@@ -1297,9 +1314,9 @@ const FX = {
     for (let i = 0; i < 26; i++) { const a = rand(0, 6.283), v = rand(7, 17) * s; this.puffs.spawn({ x: g.x + Math.cos(a) * s, y: by + rand(0.2, 0.7) * s, z: g.z + Math.sin(a) * s, vx: Math.cos(a) * v, vy: rand(0.2, 1.6), vz: Math.sin(a) * v, s0: rand(1, 1.8) * s, s1: rand(4.2, 7) * s, life: rand(1.6, 3.2), c: [0.36, 0.29, 0.2], a: 0.55, drag: 2.3 }); }
     this.burst(g.clone().setY(by + 0.6), 130, 30 * Math.sqrt(s), 0.3, 0.02, 1.3);
     for (let i = 0; i < 26; i++) { const a = rand(0, 6.283), v = rand(4, 16) * Math.sqrt(s); this.bit(g.clone().setY(by + 0.8), new V3(Math.cos(a) * v, rand(6, 19) * Math.sqrt(s), Math.sin(a) * v), rand(0.1, 0.5) * s, rand(2, 4.2), i < 8 ? rand(0.9, 1.6) * s : 0); }
-    if (by < 0.6) this.burn(g, 11 * s); this.flashLight(g.clone().setY(by + 3 * s), 900 * s, 1.1, 0xff8a38); this.blastFeel(g.setY(by + 2), 1.35 * s);
+    const mark = by < 0.6 ? this.burn(g, 11 * s) : null; this.flashLight(g.clone().setY(by + 3 * s), 900 * s, 1.1, 0xff8a38); this.blastFeel(g.setY(by + 2), 1.35 * s); return mark;
   },
-  burn(p, size) { const b = this.burns[this.burnI++ % this.burns.length]; b.position.set(p.x, (WORLD.floorAt && p.y < 0.6 ? Math.max(0, p.y) : 0) + 0.02 + (this.burnI % 4) * 0.004, p.z); b.scale.set(size, 1, size); b.rotation.y = rand(0, 6); b.visible = true; },
+  burn(p, size) { const b = this.burns[this.burnI++ % this.burns.length]; b.position.set(p.x, (WORLD.floorAt && p.y < 0.6 ? Math.max(0, p.y) : 0) + 0.02 + (this.burnI % 4) * 0.004, p.z); b.scale.set(size, 1, size); b.rotation.y = rand(0, 6); b.visible = true; b.material.opacity = 1; const id = b.userData.id = this.burnI; return (k) => { if (b.userData.id === id) { b.material.opacity = k; b.visible = k > 0; } }; },
 };
 const _zAxis = new V3(0, 0, 1);
 const dirRand = (v) => { let l; do { v.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)); l = v.lengthSq(); } while (l > 1 || l < 0.01); return v.divideScalar(Math.sqrt(l)); };
@@ -1705,7 +1722,7 @@ const Weapons = {
     m.gun.add(Hands.R.wrap); m.gun.add(Hands.L.wrap); Hands.L.wrap.visible = Hands.R.wrap.visible = true;
     this.state = 'draw'; this.stateT = 0; this.stateDur = instant ? 0.45 : WEAPONS[key].draw; Touch.ads = false; if (Touch.onWeapon) Touch.onWeapon(key); this.nextFire = Math.max(this.nextFire, this.time + 0.05);
     if (!instant) SFX.equipSnd(key); HUD.weapon();
-    if (key === 'he') HUD.hint(`صوّب على لوحة الجواب ثم اضغط ${FIRE_WORD()} لرمي القنبلة`, 3); return true;
+    if (key === 'he') HUD.hint(`صوّب على الطائرة ثم اضغط ${FIRE_WORD()} لرمي القنبلة`, 3); return true;
   },
   cycle(dir) { if (this.time - this.lastWheel < 0.12) return; this.lastWheel = this.time; const a = this.order.filter((k) => k !== 'he' || this.hasGrenade); let i = a.indexOf(this.cur); i = (i + dir + a.length) % a.length; this.equip(a[i]); },
   startReload() {
@@ -1735,22 +1752,23 @@ const Weapons = {
     // ضغطة الإطلاق أثناء إخراج السلاح أو القنبلة لا تضيع: تُنفَّذ لحظة اكتمال الإخراج
     if (Input.firePressed && this.state === 'draw') this.late = true; const late = this.late && this.state === 'idle'; if (this.state !== 'draw') this.late = false;
     if (Player.alive && Game.state === 'playing' && this.state === 'idle' && (Input.fireHeld || Input.firePressed || late)) this.tryFire(Input.firePressed || late);
+    if (!(Input.fireHeld && Player.alive && Game.state === 'playing' && this.state === 'idle' && this.ammo[this.cur] > 0)) SFX.stopGuns();
     this.fireSpread = damp(this.fireSpread, 0, this.firing ? 0.5 : 6.5, dt); this.heat = Math.max(0, this.heat - dt * 0.22);
     this.animate(dt); this.updateShells(dt); this.updateGrenades(dt);
   },
   tryFire(pressed) {
     const key = this.cur, w = WEAPONS[key]; if (key === 'he') { if (pressed) this.startThrow(); return; } if (!w.auto && !pressed) return; if (this.time < this.nextFire) return;
     if (this.ammo[key] <= 0) { if (pressed || this.reserve[key] > 0) SFX.dry(w.kind); this.nextFire = this.time + 0.3; this.startReload(); return; }
-    this.nextFire = this.time + w.interval; this.ammo[key]--; this.firing = true; this.shoot(w); HUD.ammo(); if (this.ammo[key] === 0) HUD.hint(this.reserve[key] > 0 ? `اضغط ${RELOAD_WORD()} لتعبئة السلاح` : this.noAmmoMsg(), 2.2);
+    this.nextFire = this.time + w.interval; this.ammo[key]--; this.firing = true; this.shoot(w, pressed); HUD.ammo(); if (this.ammo[key] === 0) HUD.hint(this.reserve[key] > 0 ? `اضغط ${RELOAD_WORD()} لتعبئة السلاح` : this.noAmmoMsg(), 2.2);
   },
-  shoot(w) {
+  shoot(w, pressed) {
     const cam = Game.camera, spread = this.spreadNow(), dir = cam.getWorldDirection(new V3()), right = new V3().setFromMatrixColumn(cam.matrixWorld, 0), up = new V3().setFromMatrixColumn(cam.matrixWorld, 1), r = Math.tan(Math.sqrt(Math.random()) * spread * DEG), a = Math.random() * Math.PI * 2;
     dir.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
     const m = this.models[this.cur], c = m.cfg, res = Game.shootRay(cam.position.clone(), dir, w.dmg); this.shotsFired++; if (res.hitBot) this.shotsHit++;
     // موضع الفوهة في العالم مطابق لموضعها على الشاشة، فيخرج خط الرصاص من السلاح نفسه
     const mz = this.muzzleWorld(new V3()); FX.muzzle(mz); if (res.point && (this.shotsFired % 2 || w.kind === 'pistol')) FX.tracer(mz, res.point, { v: 330, len: 13, w: 0.011, op: 0.8 });
     this.fireSpread = Math.min(w.maxFireSpread, this.fireSpread + w.spreadFire); const st = (1 - 0.3 * this.adsT) * (Player.stance === 2 ? 0.7 : 1);
-    Player.recoilP = Math.min(w.kickMax, Player.recoilP + w.kick * rand(0.75, 1.1) * st); Player.recoilY += rand(-1, 1) * w.kickYaw * st; Player.shake = Math.max(Player.shake, w.kind === 'pistol' ? 0.16 : 0.09); SFX.shot(w.sound, w.interval);
+    Player.recoilP = Math.min(w.kickMax, Player.recoilP + w.kick * rand(0.75, 1.1) * st); Player.recoilY += rand(-1, 1) * w.kickYaw * st; Player.shake = Math.max(Player.shake, w.kind === 'pistol' ? 0.16 : 0.09); SFX.shot(w.sound, w.interval, pressed);
     const ak = 1 - 0.45 * this.adsT; this.sz.v += c.kick.z * ak; this.sr.v += c.kick.rx * rand(0.85, 1.15) * ak; this.sy.v += c.kick.y * rand(-1, 1) * ak; this.slideT = 1; this.heat = Math.min(1, this.heat + (w.kind === 'pistol' ? 0.12 : 0.055));
     const u = this.flash.material.uniforms; u.map.value = TEXTURE_FX.flash; u.k.value = randInt(0, 7); u.rot.value = rand(0, 6.28); const s = c.flash * rand(0.75, 1.2) * (1 - 0.35 * this.adsT); u.sz.value.set(s, s); this.flashT = 0.045; this.flash.visible = true; this.ejectShell(m); if (this.heat > 0.3 && Math.random() < 0.7) this.wisp();
   },
@@ -1794,7 +1812,7 @@ const Weapons = {
     if (this.slideT > 0.3) Hands.R.bones[5].quaternion.multiply(_q2.setFromAxisAngle(_xAxis, -0.16 * this.slideT));
     if (this.flashT > 0) { this.flashT -= dt; this.muzzleVM(this.flash.position); this.flash.material.uniforms.op.value = this.flashT > 0.022 ? 0.62 : 0.26; this.vmFlash.position.copy(this.flash.position); this.vmFlash.position.z += 0.05; this.vmFlash.intensity = this.flashT > 0 ? 0.9 : 0; if (this.flashT <= 0) this.flash.visible = false; } else this.vmFlash.intensity = 0;
   },
-  // ===== القنبلة: تُرمى إلى حيث يصوّب اللاعب، وتُحسب على أقرب لوحة إلى انفجارها =====
+  // ===== القنبلة المساعدة: تُرمى إلى حيث يصوّب اللاعب، فإن بلغت الطائرة أو قريباً منها أسقطتها وحُسبت الإجابة صحيحة =====
   startThrow() { if (!this.hasGrenade || this.state !== 'idle') return; this.state = 'throw'; this.stateT = 0; this.stateDur = 1.0; this.thrown = false; this.pinned = false; SFX.pin(0.2); HUD.hint('', 0); },
   animateNade(m, ox, oy, rx, rz) {
     const N = Hands.poses, L = Hands.L, R = Hands.R, t = this.state === 'throw' ? this.stateT : -1, G = m.gun; G.position.set(0, 0, 0); G.quaternion.identity(); this.flash.visible = false; this.vmFlash.intensity = 0;
@@ -1811,7 +1829,7 @@ const Weapons = {
   },
   releaseGrenade() {
     SFX.throwWhoosh(); const cam = Game.camera, dir = cam.getWorldDirection(new V3()), right = new V3().setFromMatrixColumn(cam.matrixWorld, 0), start = cam.position.clone().addScaledVector(dir, 0.55).addScaledVector(right, 0.16);
-    // الهدف: ما تحت علامة التصويب. إن كانت لوحة أو طائرة تبعتها القنبلة في حركتها، وإلا طارت بقوسها الطبيعي
+    // الهدف: الطائرة التي تحت علامة التصويب أو قريباً منها، وتتبعها القنبلة في حركتها. وإلا طارت بقوسها الطبيعي
     const hit = Planes.nadeTarget(cam.position, dir), g = Assets.nade.clone(true); g.scale.setScalar(1.6); g.position.copy(start); Game.scene.add(g);
     const G = { g, p: start.clone(), t: 0, hit, spin: new V3(rand(7, 11), rand(-3, 3), rand(3, 7)), trail: 0 };
     if (hit) { const d = start.distanceTo(hit.point); G.T = clamp(d / 24, 0.55, 1.15); G.s = start.clone(); G.lift = 0.5 * 11 * G.T * G.T; } else { G.v = dir.clone().multiplyScalar(21).add(new V3(0, 3.2, 0)).addScaledVector(Player.vel, 0.5); G.fuse = 2.4; }
@@ -1821,7 +1839,7 @@ const Weapons = {
     for (let i = this.grenades.length - 1; i >= 0; i--) {
       const G = this.grenades[i]; G.t += dt; let boom = null;
       if (G.hit) { const k = Math.min(1, G.t / G.T), q = Planes.nadePoint(G.hit); G.p.lerpVectors(G.s, q, k); G.p.y += G.lift * 4 * k * (1 - k) * 0.5; if (k >= 1) boom = G.p; }
-      else { G.v.y -= 15 * dt; const a = G.p.clone(); G.p.addScaledVector(G.v, dt); const d = G.p.clone().sub(a), l = d.length(), wh = worldRaycast(a, d.divideScalar(l || 1), l); if (wh) { G.p.copy(a).addScaledVector(d, Math.max(0, wh.t - 0.05)); const n = new V3(wh.nx, wh.ny, wh.nz), vn = G.v.dot(n); G.v.addScaledVector(n, -1.4 * vn).multiplyScalar(0.55); if (Math.abs(vn) > 2) SFX.nadeBounce(G.p); } G.fuse -= dt; if (G.fuse <= 0) boom = G.p; }
+      else { G.v.y -= 15 * dt; const a = G.p.clone(); G.p.addScaledVector(G.v, dt); const d = G.p.clone().sub(a), l = d.length(), wh = worldRaycast(a, d.divideScalar(l || 1), l); if (wh) { G.p.copy(a).addScaledVector(d, Math.max(0, wh.t - 0.05)); const n = new V3(wh.nx, wh.ny, wh.nz), vn = G.v.dot(n); G.v.addScaledVector(n, -1.4 * vn).multiplyScalar(0.55); if (Math.abs(vn) > 2) SFX.nadeBounce(G.p); } G.fuse -= dt; if (G.fuse <= 0 || Planes.nadeClose(G.p)) boom = G.p; }
       G.g.position.copy(G.p); G.g.rotation.x += G.spin.x * dt; G.g.rotation.y += G.spin.y * dt; G.g.rotation.z += G.spin.z * dt; G.trail -= dt; if (G.trail <= 0) { G.trail = 0.028; FX.puffs.spawn({ x: G.p.x, y: G.p.y, z: G.p.z, vy: 0.2, s0: 0.12, s1: 0.5, life: 0.7, c: [0.5, 0.49, 0.47], a: 0.3 }); }
       if (boom) { Game.scene.remove(G.g); this.grenades.splice(i, 1); Game.grenadeBoom(G.p.clone(), G.hit); }
     }
@@ -1883,12 +1901,12 @@ const Planes = {
   },
   // خامة طائرة تحترق: سواد يزحف على الدهان بنقش عشوائي، وحوافه جمر متوهّج
   burnMaterial() {
-    const m = this.jetMesh.material.clone(); m.side = THREE.DoubleSide; const u = { value: 0 }; m.userData.burn = u;
+    const m = this.jetMesh.material.clone(); m.side = THREE.DoubleSide; const u = { value: 0 }, ash = { value: 0 }; m.userData.burn = u; m.userData.ash = ash;
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uBurn = u; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + this.grade).replace('#include <common>', '#include <common>\nuniform float uBurn; varying vec3 vOP;\nfloat bh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\nfloat bn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(bh(i), bh(i + vec3(1,0,0)), f.x), mix(bh(i + vec3(0,1,0)), bh(i + vec3(1,1,0)), f.x), f.y), mix(mix(bh(i + vec3(0,0,1)), bh(i + vec3(1,0,1)), f.x), mix(bh(i + vec3(0,1,1)), bh(i + vec3(1,1,1)), f.x), f.y), f.z); }')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat bq = bn(vOP * 9.0) * 0.55 + bn(vOP * 24.0) * 0.3 + bn(vOP * 60.0) * 0.15; float bk = smoothstep(bq - 0.05, bq + 0.12, uBurn * 1.15); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.010) * (0.6 + bq), bk); totalEmissiveRadiance *= 1.0 - bk; float be = smoothstep(0.055, 0.0, abs(uBurn * 1.15 - bq)) * step(0.02, uBurn) * (1.0 - smoothstep(0.92, 1.0, uBurn)); totalEmissiveRadiance += vec3(2.1, 0.42, 0.04) * be * be * (0.3 + bn(vOP * 90.0));');
-    }; m.customProgramCacheKey = () => 'jetburn'; return m;
+      sh.uniforms.uBurn = u; sh.uniforms.uAsh = ash; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + this.grade).replace('#include <common>', '#include <common>\nuniform float uBurn, uAsh; varying vec3 vOP;\nfloat bh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\nfloat bn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(bh(i), bh(i + vec3(1,0,0)), f.x), mix(bh(i + vec3(0,1,0)), bh(i + vec3(1,1,0)), f.x), f.y), mix(mix(bh(i + vec3(0,0,1)), bh(i + vec3(1,0,1)), f.x), mix(bh(i + vec3(0,1,1)), bh(i + vec3(1,1,1)), f.x), f.y), f.z); }')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat bq = bn(vOP * 9.0) * 0.55 + bn(vOP * 24.0) * 0.3 + bn(vOP * 60.0) * 0.15; float bk = smoothstep(bq - 0.05, bq + 0.12, uBurn * 1.15); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.010) * (0.6 + bq), bk); totalEmissiveRadiance *= 1.0 - bk; float be = smoothstep(0.055, 0.0, abs(uBurn * 1.15 - bq)) * step(0.02, uBurn) * (1.0 - smoothstep(0.92, 1.0, uBurn)); totalEmissiveRadiance += vec3(2.1, 0.42, 0.04) * be * be * (0.3 + bn(vOP * 90.0)); if (uAsh > 0.0) { float as = 0.16 + uAsh * 0.74; if (bq < as) discard; totalEmissiveRadiance += vec3(3.4, 0.8, 0.09) * smoothstep(0.075, 0.0, bq - as); }');
+    }; m.customProgramCacheKey = () => 'jetburn2'; return m;
   },
   reset() {
     for (const p of this.list) this.disposePlane(p);
@@ -1992,13 +2010,13 @@ const Planes = {
     });
     group.position.copy(p.pos); this.scene.add(group);
     p.engine = SFX.engine(p.pos);
-    this.list.push(p); HUD.addQuestion(p);
+    p.k = Game.k; this.list.push(p); HUD.addQuestion(p);
     return p;
   },
   boardWorld(p, i) { p.group.updateMatrixWorld(true); return p.boards[i].text.getWorldPosition(new V3()); },
   centerWorld(p) { return p.group.getWorldPosition(new V3()); },
   current() { return this.list.find((p) => !p.answered && (p.state === 'enter' || p.state === 'hover')); },
-  update(dt) {
+  update(dt, real = dt) {
     const diff = Game.diff, cam = Game.camera;
     if (Game.state === 'playing' && !this.current()) {
       this.spawnT -= dt;
@@ -2053,15 +2071,14 @@ const Planes = {
       }
       if (p.engine) p.engine.update(p.pos.x, p.pos.y, p.pos.z, p.vel.length());
     }
-    this.updateChunks(dt); this.updateWrecks(dt);
+    this.updateChunks(dt); this.updateWrecks(real);
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const f = this.falling[i]; f.t += dt; f.vel.y -= 9.8 * dt; f.o.position.addScaledVector(f.vel, dt); const F = WORLD.floorAt && !f.flat ? f.f = this.under(f.o.position, f.vel) : f.f || 0;
       f.o.rotation.x += f.av.x * dt; f.o.rotation.y += f.av.y * dt; f.o.rotation.z += f.av.z * dt;
       if (f.o.position.y < F + 0.35 && f.vel.y < 0) { if (!f.hit) { f.hit = true; SFX.metal(f.o.position, 0.7); const q = f.o.position.clone().setY(F + 0.05); FX.sparks(q, 12, null, 5); for (let k = 0; k < 7; k++) FX.puffs.spawn({ x: q.x + rand(-2, 2), y: F + 0.2, z: q.z + rand(-1, 1), vx: rand(-2.5, 2.5), vy: rand(0.4, 1.4), vz: rand(-2.5, 2.5), s0: 0.6, s1: rand(2, 3.4), life: rand(0.9, 1.7), c: [0.38, 0.31, 0.22], a: 0.5, drag: 2 }); }
         f.o.position.y = F + 0.35; f.vel.set(f.vel.x * 0.35, Math.abs(f.vel.y) * 0.24, f.vel.z * 0.35); f.av.multiplyScalar(0.4); if (f.vel.y < 0.6) { f.vel.set(0, 0, 0); f.av.set(0, 0, 0); f.flat = 1; } }
       if (f.flat) { f.vel.y = 0; f.o.position.y = F + 0.35; f.o.quaternion.slerp(_flatQ, Math.min(1, dt * 7)); }
-      if (f.t > 6) f.o.scale.multiplyScalar(Math.max(0.0001, 1 - dt * 4));
-      if (f.t > 6.8) { this.disposeFall(f); this.falling.splice(i, 1); }
+      if (f.hit || f.t > 5) f.lie = (f.lie || 0) + dt; const left = this.GONE - (f.lie || 0); if (left < 0.45) { if (!f.end) { f.end = f.o.scale.x; this.vanish(f.o.position, 0.7); } f.o.scale.setScalar(f.end * clamp(left / 0.45, 0.001, 1)); } if (left <= 0) { this.disposeFall(f); this.falling.splice(i, 1); }
     }
   },
   hoverTarget(p, diff) {
@@ -2103,7 +2120,7 @@ const Planes = {
       }
       // جسم الطائرة: صندوق للجسم وصندوق للجناحين
       _pi.copy(p.body.matrixWorld).invert(); const lo = _pa.copy(o).applyMatrix4(_pi), ld = _pb.copy(d).transformDirection(_pi);
-      for (const [hx, y0, y1, z0, z1] of [[1.5, -1.2, 1.7, -8, 6.1], [6.6, -1, 0.5, -5.1, 0.7]]) {
+      for (const [hx, y0, y1, z0, z1] of this.BOX) {
         let t0 = 0, t1 = maxT, ok = true;
         for (const [a, da, mn, mx] of [[lo.x, ld.x, -hx, hx], [lo.y, ld.y, y0, y1], [lo.z, ld.z, z0, z1]]) {
           if (Math.abs(da) < 1e-6) { if (a < mn || a > mx) ok = false; continue; }
@@ -2141,13 +2158,13 @@ const Planes = {
     const o = b.node; this.scene.attach(o); // تسقط اللوحة وحدها وتبقى السلسلة معلّقة
     this.falling.push({ o, b, t: 0, vel: p.vel.clone().multiplyScalar(0.3).add(extra || new V3(rand(-1, 1), 1.2, rand(-1, 1))), av: new V3(rand(-2, 2), rand(-1.2, 1.2), rand(-2.2, 2.2)) });
   },
-  answer(p, i, nade) {
+  answer(p, i) {
     if (p.answered || p.tried.includes(i)) return;
-    const ok = i === p.correct, at = nade || this.boardWorld(p, i); p.tried.push(i); this.markBoard(p, i, ok); HUD.markAnswer(p, i, ok);
-    if (ok) { p.answered = true; HUD.resolveQuestion(p, true); if (nade) this.kill(p, at, true); else p.events.push({ t: 0.18, fn: () => this.kill(p, at, false) }); Game.onCorrect(p); }
+    const ok = i === p.correct, at = this.boardWorld(p, i); p.tried.push(i); this.markBoard(p, i, ok); HUD.markAnswer(p, i, ok);
+    if (ok) { p.answered = true; HUD.resolveQuestion(p, true); p.events.push({ t: 0.18, fn: () => this.kill(p, at, false) }); Game.onCorrect(p); }
     else {
-      const side = Math.sign(p.boards[i].pivot.position.x) || (Math.random() < 0.5 ? -1 : 1); p.joltV.z += side * (nade ? 2.6 : 1.1); p.joltV.x += nade ? 1.4 : 0.5; if (nade) p.hurt = 1;
-      p.events.push({ t: nade ? 0 : 0.3, fn: () => { this.detachBoard(p, i, nade ? this.boardWorld(p, i).sub(nade).normalize().multiplyScalar(7).add(new V3(0, 3, 0)) : null); FX.sparks(this.centerWorld(p), 8, null, 5); } });
+      const side = Math.sign(p.boards[i].pivot.position.x) || (Math.random() < 0.5 ? -1 : 1); p.joltV.z += side * 1.1; p.joltV.x += 0.5;
+      p.events.push({ t: 0.3, fn: () => { this.detachBoard(p, i, null); FX.sparks(this.centerWorld(p), 8, null, 5); } });
       p.fireT = Math.max(p.fireT, 1.8); Game.onWrong(p, i); if (p.tried.length >= p.n - 1) this.lose(p); // لم يبق إلا الصحيح: يُكشف الجواب وتنصرف الطائرة
     }
   },
@@ -2157,13 +2174,13 @@ const Planes = {
     for (const n in this.partGeo) { const q = new THREE.Mesh(this.partGeo[n], p.mat); q.matrixAutoUpdate = false; q.matrix.copy(m.matrixWorld); q.frustumCulled = false; hold.add(q); p.parts[n] = q; }
   },
   breakOff(p, n, vel, spin) {
-    const q = p.parts[n]; if (!q) return null; delete p.parts[n]; p.group.updateMatrixWorld(true); const c = this.partAt[n].clone().applyMatrix4(p.body.matrixWorld), o = new THREE.Group(); o.position.copy(c); p.body.getWorldQuaternion(o.quaternion); this.scene.add(o); o.updateMatrixWorld(true); q.matrixAutoUpdate = true; o.attach(q); q.updateMatrix();
+    const q = p.parts[n]; if (!q) return null; delete p.parts[n]; p.group.updateMatrixWorld(true); const c = this.partAt[n].clone().applyMatrix4(p.body.matrixWorld), o = new THREE.Group(); o.position.copy(c); p.body.getWorldQuaternion(o.quaternion); this.scene.add(o); o.updateMatrixWorld(true); q.matrix.decompose(q.position, q.quaternion, q.scale); q.matrixAutoUpdate = true; o.attach(q); q.updateMatrix();
     const k = { o, n, vel, spin, t: 0, heat: 1, rest: false, mat: p.mat, tt: 0 }; this.chunks.push(k); return k;
   },
   kill(p, at, nade) {
     if (p.state === 'dying') return; const c = this.centerWorld(p), away = c.clone().sub(Player.pos).setY(0).normalize(), sideV = new V3(-away.z, 0, away.x), side = Math.random() < 0.5 ? -1 : 1;
     if (p.engine) { p.engine.stop(); p.engine = null; } this.toParts(p); p.state = 'dying'; p.t = 0; p.hurt = 0; p.mat.userData.burn.value = 0.12;
-    const s = nade ? 1.25 : 0.95, e = nade ? at.clone().lerp(c, 0.35) : c.clone().lerp(at, 0.3); if (nade) FX.after(0.13, () => { const q = this.centerWorld(p); FX.airburst(q, 1.2); SFX.airBoom(q, 1.0); }); else { FX.airburst(e, s); SFX.airBoom(e, s); }
+    const s = nade ? 1.25 : 0.95, e = nade ? at.clone().lerp(c, 0.35) : c.clone().lerp(at, 0.3); if (nade) FX.after(0.13, () => { const q = this.centerWorld(p); FX.airburst(q, 1.2); SFX.jetBoom(q); }); else { FX.airburst(e, s); SFX.jetBoom(e); }
     if (!nade) FX.after(0.16, () => { const q = c.clone().add(new V3(rand(-2, 2), 0.4, rand(-2, 2))); FX.airburst(q, 0.6); });
     // تتطاير اللوحات بعيداً عن مركز الانفجار
     p.boards.forEach((b, k) => { if (!b.attached) return; const d = this.boardWorld(p, k).sub(e).normalize(); this.detachBoard(p, k, d.multiplyScalar(nade ? 9 : 5).add(new V3(0, nade ? 4 : 2.5, 0)).addScaledVector(away, 2)); });
@@ -2182,20 +2199,20 @@ const Planes = {
   stepDying(p, dt) {
     p.vel.y -= 9.8 * dt; p.pos.addScaledVector(p.vel, dt); p.bank += p.rollV * dt; p.pitchV += dt * 0.34; p.mat.userData.burn.value = Math.min(0.72, 0.12 + p.t * 0.34); p.group.position.copy(p.pos);
     const pitch = Math.min(0.95, p.rot0.x + p.t * p.pitchV); p.body.rotation.set(pitch, p.yaw + p.t * p.rollV * 0.35, p.bank, 'YXZ'); this.trail(p.pos, p.vel, dt, p, 1); if (p.fall) p.fall.update(p.pos, p.vel.length());
-    p.popT = (p.popT == null ? 0.55 : p.popT) - dt; if (p.popT <= 0) { p.popT = rand(0.45, 0.8); const q = p.pos.clone().add(new V3(rand(-2.5, 2.5), rand(-0.5, 0.5), rand(-2.5, 2.5))); FX.shot('boomA', q, 2.8, { rot: rand(0, 6), tail: 0.3 }); FX.burst(q, 16, 11); SFX.pop(q); }
+    p.popT = (p.popT == null ? 0.55 : p.popT) - dt; if (p.popT <= 0) { p.popT = rand(0.45, 0.8); const q = p.pos.clone().add(new V3(rand(-2.5, 2.5), rand(-0.5, 0.5), rand(-2.5, 2.5))); FX.shot('boomA', q, 2.8, { rot: rand(0, 6), tail: 0.3 }); FX.burst(q, 16, 11); }
     // يرتطم حين تلمس المقدمة الأرض
     if (WORLD.floorAt ? this.touch(p, pitch) : p.pos.y - 6.6 * Math.sin(pitch) < 0.5) { this.crash(p); return true; } return false;
   },
   crash(p) {
-    p.group.updateMatrixWorld(true); const g = new V3(0, 0, 4).applyMatrix4(p.body.matrixWorld); if (WORLD.floorAt) this.crashSpot(p, g); else g.setY(0); FX.groundBlast(g.clone(), 1.1); SFX.crash(g); if (p.fall) { p.fall.stop(); p.fall = null; } p.mat.userData.burn.value = 0.8; const h = p.vel.clone().setY(0);
+    p.group.updateMatrixWorld(true); const g = new V3(0, 0, 4).applyMatrix4(p.body.matrixWorld); if (WORLD.floorAt) this.crashSpot(p, g); else g.setY(0); const mark = FX.groundBlast(g.clone(), 1.1); SFX.jetBoom(g); if (p.fall) { p.fall.stop(); p.fall = null; } p.mat.userData.burn.value = 0.8; const h = p.vel.clone().setY(0);
     for (const n of ['wl', 'wr', 'tail']) this.breakOff(p, n, h.clone().multiplyScalar(rand(0.5, 1.1)).add(new V3(rand(-6, 6), rand(2.5, 5.5), rand(-6, 6))), new V3(rand(-2.5, 2.5), rand(-3, 3), rand(-2.5, 2.5)));
     const b = this.breakOff(p, 'body', h.clone().multiplyScalar(0.75).add(new V3(0, -3, 0)), new V3(-0.8, rand(-0.8, 0.8), rand(-1, 1))); b.main = true;
-    while (this.wrecks.length > 1) this.endWreck(this.wrecks.shift()); const w = { p: g, f: g.y, t: 0, body: b, fx: [], end: false }; this.wrecks.push(w); Game.slow(0.45, 0.4);
+    this.wrecks.push({ p: g, f: g.y, t: 0, body: b, mat: p.mat, mark, fx: [], end: false }); Game.slow(0.45, 0.4);
   },
   updateChunks(dt) {
     for (let i = this.chunks.length - 1; i >= 0; i--) {
-      const c = this.chunks[i], F = WORLD.floorAt && !c.gone && !c.rest ? c.f = this.under(c.o.position, c.vel) : c.f || 0; c.t += dt; if (c.gone) { c.o.position.y -= dt * 0.5; c.goneT = (c.goneT || 0) + dt; if (c.goneT > 3.5) { this.scene.remove(c.o); this.chunks.splice(i, 1); } continue; }
-      if (c.rest) { if (c.heat > 0 && (c.heat -= dt * 0.16) > 0.1 && Math.random() < dt * 7) FX.puffs.spawn({ x: c.o.position.x + rand(-1, 1), y: F + 0.4, z: c.o.position.z + rand(-1, 1), vy: rand(0.9, 1.8), s0: 0.7, s1: 3, life: 1.9, c: [0.06, 0.057, 0.054], a: 0.6 * c.heat, h: c.heat, hd: 0.3 }); continue; }
+      const c = this.chunks[i], F = WORLD.floorAt && !c.rest ? c.f = this.under(c.o.position, c.vel) : c.f || 0; c.t += dt;
+      if (c.rest) { if (c.heat > 0 && (c.heat -= dt * 0.16) > 0.1 && !c.mat.userData.ash.value && Math.random() < dt * 7) FX.puffs.spawn({ x: c.o.position.x + rand(-1, 1), y: F + 0.4, z: c.o.position.z + rand(-1, 1), vy: rand(0.9, 1.8), s0: 0.7, s1: 3, life: 1.9, c: [0.06, 0.057, 0.054], a: 0.6 * c.heat, h: c.heat, hd: 0.3 }); continue; }
       if (c.lie) { c.o.quaternion.slerp(c.lie, 1 - Math.exp(-5.5 * dt)); if (c.o.position.y < F + 0.5 && Math.hypot(c.vel.x, c.vel.z) > 2 && Math.random() < 0.5) FX.sparks(c.o.position, 2, null, 5); if (c.t > 1 && c.o.position.y <= F + 0.46 && Math.abs(c.vel.y) < 1.4 && c.o.quaternion.angleTo(c.lie) < 0.03) { c.rest = true; c.o.position.y = F + 0.45; continue; } }
       c.vel.y -= 12 * dt; c.o.position.addScaledVector(c.vel, dt); c.o.rotation.x += c.spin.x * dt; c.o.rotation.y += c.spin.y * dt; c.o.rotation.z += c.spin.z * dt; if (!c.main && c.t < 2.4) this.trail(c.o.position, c.vel, dt * 0.55, c, 0.55);
       if (c.o.position.y < F + 0.45 && c.vel.y < 0) {
@@ -2204,22 +2221,59 @@ const Planes = {
       }
     }
   },
+  // بعد اكتمال السقوط بخمس ثوانٍ لا يبقى من الطائرة شيء: تخمد النار، ويتآكل الحطام رماداً متوهجاً، ويزول أثر الاحتراق
+  GONE: 5,
   updateWrecks(dt) {
-    for (const w of this.wrecks) { w.t += dt; if (!w.fx.length && w.t > 0.9) { const p = w.body.o.position; w.fx.push(FX.shot('column', new V3(p.x, w.f - 0.2, p.z), 10.5, { op: 1 }), FX.shot('flames', new V3(p.x + 1.4, w.f - 0.12, p.z + 0.8), 6.4, { op: 1 }), FX.shot('flames', new V3(p.x - 1.6, w.f - 0.12, p.z - 0.5), 5, { flip: true })); w.snd = SFX.fire(p); } if (w.t > 0.9 && Math.random() < dt * 6) FX.sp.spawn(w.body.o.position.x + rand(-1.5, 1.5), w.f + 0.6, w.body.o.position.z + rand(-1, 1), rand(-1, 1), rand(3, 6), rand(-1, 1), rand(0.8, 1.6), 0.01, 1.5, 0.9); }
+    for (let i = this.wrecks.length - 1; i >= 0; i--) {
+      const w = this.wrecks[i], p = w.body.o.position, left = this.GONE - (w.t += dt);
+      if (!w.fx.length && w.t > 0.9) { w.fx.push(FX.shot('column', new V3(p.x, w.f - 0.2, p.z), 10.5, { op: 1 }), FX.shot('flames', new V3(p.x + 1.4, w.f - 0.12, p.z + 0.8), 6.4, { op: 1 }), FX.shot('flames', new V3(p.x - 1.6, w.f - 0.12, p.z - 0.5), 5, { flip: true })); w.snd = SFX.fire(p); }
+      if (w.t > 0.9 && left > 0.7 && Math.random() < dt * 6) FX.sp.spawn(p.x + rand(-1.5, 1.5), w.f + 0.6, p.z + rand(-1, 1), rand(-1, 1), rand(3, 6), rand(-1, 1), rand(0.8, 1.6), 0.01, 1.5, 0.9);
+      if (left < 1.1 && !w.end) { w.end = true; this.endWreck(w); }
+      if (left < 0.9) { w.mat.userData.ash.value = clamp(1 - left / 0.9, 0.001, 1); if (w.mark) w.mark(clamp(left / 0.9, 0, 1)); if (!w.puff && left < 0.75) { w.puff = true; for (const c of this.chunks) if (c.mat === w.mat) this.vanish(c.o.position, c.main ? 1.5 : 0.9); } }
+      if (left <= 0) { for (let k = this.chunks.length - 1; k >= 0; k--) if (this.chunks[k].mat === w.mat) { this.scene.remove(this.chunks[k].o); this.chunks.splice(k, 1); } this.disposeWreck(w); this.wrecks.splice(i, 1); }
+    }
   },
-  endWreck(w) { w.fx.forEach((f) => f.stop()); if (w.snd) w.snd.stop(); for (const c of this.chunks) if (c.mat === w.body.mat) c.gone = true; },
+  // نفثة دخان خفيفة وجمر متطاير يغطيان لحظة الاختفاء
+  vanish(p, k) {
+    for (let i = 0; i < 4; i++) FX.puffs.spawn({ x: p.x + rand(-1.2, 1.2) * k, y: p.y + rand(0, 0.7) * k, z: p.z + rand(-1.2, 1.2) * k, vx: rand(-0.5, 0.5), vy: rand(0.7, 1.5), vz: rand(-0.5, 0.5), s0: 0.9 * k, s1: 3 * k, life: rand(0.8, 1.2), c: [0.1, 0.095, 0.09], a: 0.42, drag: 0.8 });
+    for (let i = 0; i < 9 * k; i++) FX.sp.spawn(p.x + rand(-1.4, 1.4) * k, p.y + rand(0, 0.6), p.z + rand(-1.4, 1.4) * k, rand(-0.8, 0.8), rand(1, 3.2), rand(-0.8, 0.8), rand(0.5, 1.1), 0.009, 1.2, 0.9);
+  },
+  endWreck(w) { w.fx.forEach((f) => f.stop()); if (w.snd) { w.snd.stop(); w.snd = null; } },
   disposeWreck(w) { w.fx.forEach((f) => f.kill()); if (w.snd) w.snd.stop(); },
-  // ===== القنبلة =====
-  nadeTarget(o, d) { const h = this.raycast(o, d, 120, 1.1); if (!h) return null; const p = h.plane, l = h.part === 'board' ? p.boards[h.board].node.worldToLocal(h.point.clone()) : p.group.worldToLocal(h.point.clone()); return { p, board: h.part === 'board' ? h.board : -1, l, point: h.point.clone() }; },
-  nadePoint(h) { const b = h.board >= 0 ? h.p.boards[h.board] : null; if (h.p.state !== 'enter' && h.p.state !== 'hover') return h.point; if (b && !b.attached) return h.point; h.p.group.updateMatrixWorld(true); return h.point = (b ? b.node : h.p.group).localToWorld(h.l.clone()); },
-  // أقرب لوحة إلى الانفجار هي الجواب
+  // ===== القنبلة المساعدة: إن أصابت الطائرة أو انفجرت قريباً منها دمّرتها فوراً، وحُسبت الإجابة صحيحة أياً كانت اللوحة =====
+  BOX: [[1.5, -1.2, 1.7, -8, 6.1], [6.6, -1, 0.5, -5.1, 0.7]], // البدن والجناحان بإحداثيات الطائرة
+  NEAR: 6, BLAST: 7, FUSE: 5, // بالأمتار من أقرب جزء: خط التصويب، ومدى الانفجار، وصاعق الاقتراب
+  // كل طائرة ما زالت في الجو، ومنها التي ضاع سؤالها وهي تنصرف
+  inAir(p) { return p.state !== 'dying' && (!p.answered || p.lost); },
+  // المسافة بين نقطة وأقرب جزء من الطائرة: البدن أو الجناحان أو لوحة معلّقة
+  gap(p, q, fresh = true) {
+    if (fresh) p.group.updateMatrixWorld(true); let d = Infinity; const l = _pa;
+    for (const b of p.boards) if (b.attached) { b.text.worldToLocal(l.copy(q)); d = Math.min(d, Math.hypot(Math.max(0, Math.abs(l.x) - BW / 2), Math.max(0, Math.abs(l.y) - BH / 2), l.z)); }
+    p.body.worldToLocal(l.copy(q)); for (const [hx, y0, y1, z0, z1] of this.BOX) d = Math.min(d, Math.hypot(Math.max(0, Math.abs(l.x) - hx), Math.max(0, y0 - l.y, l.y - y1), Math.max(0, z0 - l.z, l.z - z1)));
+    return d;
+  },
+  // إلى أين تطير القنبلة: ما تحت علامة التصويب، فإن مرّ خط التصويب قريباً من الطائرة فإلى أقرب موضع منها عليه
+  nadeTarget(o, d) {
+    const h = this.raycast(o, d, 120, 1.1); if (h) { const p = h.plane, on = h.part === 'board' ? p.boards[h.board].node : p.group; return { p, on, board: h.part === 'board' ? h.board : -1, l: on.worldToLocal(h.point.clone()), point: h.point.clone() }; }
+    const w = worldRaycast(o, d, 100), end = w ? w.t - 0.3 : 100, q = new V3(); let best = null;
+    for (const p of this.list) { if (!this.inAir(p)) continue; p.group.updateMatrixWorld(true); for (let t = 2; t <= end; t += 0.35) { const g = this.gap(p, q.copy(o).addScaledVector(d, t), false); if (g <= this.NEAR && (!best || g < best.g - 0.01)) best = { g, p, t }; } }
+    if (!best) return null; const point = o.clone().addScaledVector(d, best.t); return { p: best.p, on: best.p.group, board: -1, l: best.p.group.worldToLocal(point.clone()), point };
+  },
+  // الهدف يتحرك مع الطائرة حتى تصله القنبلة
+  nadePoint(h) { if (!this.inAir(h.p) || !this.list.includes(h.p) || (h.board >= 0 && !h.p.boards[h.board].attached)) return h.point; h.p.group.updateMatrixWorld(true); return h.point = h.on.localToWorld(h.l.clone()); },
+  // قنبلة طائرة بقوسها الطبيعي مرّت قريباً من طائرة: تنفجر عندها
+  nadeClose(q) { return this.list.some((p) => this.inAir(p) && this.gap(p, q) < this.FUSE); },
   blast(at, hit) {
-    let best = null; for (const p of this.list) { if (p.answered || (p.state !== 'enter' && p.state !== 'hover')) continue; for (const b of p.boards) { if (!b.attached) continue; const d = this.boardWorld(p, b.i).distanceTo(at); if (d < (hit ? 14 : 4.5) && (!best || d < best.d)) best = { d, p, i: b.i }; } }
-    if (hit && hit.board >= 0 && hit.p.boards[hit.board].attached && !hit.p.answered) best = { p: hit.p, i: hit.board }; if (best) this.answer(best.p, best.i, at);
+    let best = null; for (const p of this.list) { if (!this.inAir(p)) continue; const d = hit && hit.p === p ? -1 : this.gap(p, at); if (d > this.BLAST) continue; const s = d < 0 ? -1 : d + (p.lost ? 50 : 0); if (!best || s < best.s) best = { s, p }; }
+    if (best) this.nadeKill(best.p, at);
+  },
+  nadeKill(p, at) {
+    const i = p.correct; p.events.length = 0; if (!p.tried.includes(i)) p.tried.push(i); this.markBoard(p, i, true); HUD.markAnswer(p, i, true);
+    p.answered = true; p.lost = false; HUD.resolveQuestion(p, true); this.kill(p, at, true); Game.onCorrect(p, true);
   },
   // ينتهي السؤال دون إجابة صحيحة: يظهر الجواب الصحيح ثم تنصرف الطائرة
   lose(p) {
-    if (p.answered) return; p.answered = true;
+    if (p.answered) return; p.answered = p.lost = true;
     p.events.push({ t: 0.5, fn: () => { this.markBoard(p, p.correct, true); HUD.markAnswer(p, p.correct, true); } });
     p.events.push({ t: 2.6, fn: () => { HUD.resolveQuestion(p, false); this.leave(p); } });
     Game.onLost(p); this.spawnT = 3.4;
@@ -2454,7 +2508,7 @@ const HUD = {
     const lowHp = Player.health <= 30 && Player.alive ? 0.25 + Math.sin(performance.now() / 260) * 0.08 : 0;
     this.vignEl.style.opacity = Math.max(this.vign, lowHp).toFixed(3);
     // النص تحت المؤشر: اسم الخصم الذي يصيبه الإطلاق الآن
-    const info = Game.state === 'playing' ? Planes.aimInfo() : null;
+    const info = Game.state === 'playing' && Weapons.cur !== 'he' ? Planes.aimInfo() : null;
     this.cross.classList.toggle('on', !!info);
     if (info) {
       this.aim.textContent = info.text;
@@ -2703,11 +2757,12 @@ const Game = {
     post({ t: 'ask', q: q.q, opts: q.opts.map(optText) });
     return q;
   },
-  onCorrect(p) {
-    const clean = p.tried.length === 1; this.res[this.k] = clean; if (clean) this.first++;
+  // القنبلة المساعدة تحسب السؤال صحيحاً في كل حال، والرصاص من المرة الأولى فقط
+  onCorrect(p, nade) {
+    const clean = !!nade || p.tried.length === 1; if (clean && this.res[p.k] !== true) this.first++; this.res[p.k] = clean;
     HUD.progress(); SFX.correct(); post({ t: 'ok' });
     HUD.toast(clean ? pick(['إجابة صحيحة! أحسنت', 'ممتاز! إصابة موفّقة', 'رائع! أحسنت']) : 'صحيح! انتبه من المرة الأولى', 'ok');
-    Player.health = Math.min(100, Player.health + 15); HUD.health(); Planes.spawnT = 4.2; this.checkEnd(5.2);
+    Player.health = Math.min(100, Player.health + 15); HUD.health(); Planes.spawnT = 4.2; if (p.k === this.k) { if (this.state === 'ending') this.endT = Math.max(this.endT, 4.6); else this.checkEnd(5.2); }
   },
   onWrong(p) {
     this.res[this.k] = false; HUD.progress(); SFX.wrong(); post({ t: 'bad' });
@@ -2721,9 +2776,9 @@ const Game = {
   // إبطاء الزمن لحظةً عند الانفجارات الكبيرة ليرى اللاعب المشهد
   slow(k, dur) { this.slowK = k; this.slowT = dur; },
   grenadeBoom(p, hit) {
-    if (p.y < 1.4 && !hit) { FX.shot('boomA', p.clone().setY(0), 6, { ground: true, tail: 0.7 }); FX.shot('dust', p.clone().setY(0), 8, { ground: true, op: 0.85, speed: 0.6, tint: [2.6, 2.1, 1.5] }); FX.burst(p.clone().setY(0.4), 70, 22, 0.3); FX.burn(p, 4.6); FX.flashLight(p.clone().setY(1.4), 420, 0.7, 0xff9a45); FX.blastFeel(p.clone().setY(1), 0.95); for (let i = 0; i < 16; i++) { const a = rand(0, 6.28), v = rand(4, 11); FX.puffs.spawn({ x: p.x, y: 0.3, z: p.z, vx: Math.cos(a) * v, vy: rand(0.3, 4), vz: Math.sin(a) * v, s0: 0.8, s1: rand(2.6, 4.6), life: rand(1.2, 2.4), c: [0.36, 0.29, 0.2], a: 0.62, drag: 2.5 }); } for (let i = 0; i < 14; i++) FX.bit(p, new V3(rand(-8, 8), rand(5, 13), rand(-8, 8)), rand(0.06, 0.2), rand(1.2, 2.2), i < 4 ? 0.7 : 0); }
+    if (p.y < 1.4) { FX.shot('boomA', p.clone().setY(0), 6, { ground: true, tail: 0.7 }); FX.shot('dust', p.clone().setY(0), 8, { ground: true, op: 0.85, speed: 0.6, tint: [2.6, 2.1, 1.5] }); FX.burst(p.clone().setY(0.4), 70, 22, 0.3); FX.burn(p, 4.6); FX.flashLight(p.clone().setY(1.4), 420, 0.7, 0xff9a45); FX.blastFeel(p.clone().setY(1), 0.95); for (let i = 0; i < 16; i++) { const a = rand(0, 6.28), v = rand(4, 11); FX.puffs.spawn({ x: p.x, y: 0.3, z: p.z, vx: Math.cos(a) * v, vy: rand(0.3, 4), vz: Math.sin(a) * v, s0: 0.8, s1: rand(2.6, 4.6), life: rand(1.2, 2.4), c: [0.36, 0.29, 0.2], a: 0.62, drag: 2.5 }); } for (let i = 0; i < 14; i++) FX.bit(p, new V3(rand(-8, 8), rand(5, 13), rand(-8, 8)), rand(0.06, 0.2), rand(1.2, 2.2), i < 4 ? 0.7 : 0); }
     else FX.airburst(p, 1.0);
-    SFX.airBoom(p, 1.25); Planes.blast(p, hit);
+    SFX.nadeBoom(p); Planes.blast(p, hit);
   },
   checkEnd(t) { if (this.k + 1 >= this.rounds.length && this.state === 'playing') { this.state = 'ending'; this.endT = t; } },
   // انتهى العداد: يضيع السؤال الحالي، ثم يعود العداد كاملاً ويكمل الطالب
@@ -2734,10 +2789,10 @@ const Game = {
   revive() {
     Player.alive = true; Player.health = 100; Player.deathT = 0; HUD.health(); Projectiles.clear(); this.state = 'playing';
     HUD.toast('عدت إلى اللعب، تحرّك لتتفادى الرصاص', 'info');
-    const p = Planes.current(); if (p) Planes.lose(p);
+    const p = Planes.current(); if (p) Planes.lose(p); else if (!Planes.list.some((q) => !q.answered)) this.checkEnd(3.5); // أسقطتها قنبلة رُميت قبل السقوط
   },
   finish() {
-    this.state = 'done'; Input.unlock();
+    this.state = 'done'; Input.unlock(); this.guard(false); this.exitFullscreen();
     const n = this.rounds.length, f = n ? this.first / n : 0;
     if (inLesson) { post({ t: 'done', frac: f, ok: this.first, n }); return; }
     $('#endTitle').textContent = f >= 0.5 ? 'أحسنت! 🎉' : 'حاول مرة أخرى';
@@ -2778,7 +2833,8 @@ const Game = {
     Weapons.init(renderer); Planes.init(scene);
     renderer.shadowMap.needsUpdate = true;
     HUD.init(); Input.init(canvas); Touch.init(); this.bindUI();
-    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('resize', () => this.resize()); canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.onGpuLost(); });
+    document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) { if (this.state === 'playing') this.lockKeys(true); } else { this.lockKeys(false); this.pause(); } });
     Player.reset(); Weapons.setup(); this.resize(); Player.applyCamera(this.camera, 0.016);
     // تجهيز المجسمات في بطاقة الرسوم قبل البدء فلا تتقطع الصورة عند ظهور أول طائرة
     this.setQuestions(DEMO); const warm = Planes.spawn(this.rounds[0]); warm.pos.set(0, 9, -14); warm.group.position.copy(warm.pos); this.warm(); await this.prebuild(); this.render(); FX.clear(); Planes.reset(); HUD.reset(); this.rounds = [];
@@ -2805,7 +2861,7 @@ const Game = {
   },
   // رسم كل مؤثر مرة واحدة خلف شاشة التحميل حتى لا تتقطع الصورة عند أول انفجار
   warm() { const p = new V3(0, 3, -12); for (const k in FLIP) FX.shot(k, p, 3); for (const s of FX.shots) if (s.live) s.step(0.4); FX.puffs.spawn({ x: 0, y: 3, z: -12, h: 1 }); FX.burst(p, 4, 3); FX.planeFlash(p, 1); FX.burn(p, 2); FX.tracer(new V3(0, 3, -10), new V3(0, 3, -20)); FX.update(0.016); const m = Planes.burnMaterial(), q = new THREE.Mesh(Planes.partGeo.tail, m); q.position.copy(p); this.scene.add(q); this.warmQ = q; Weapons.flash.visible = true; requestAnimationFrame(() => { this.scene.remove(q); }); },
-  ready() { $('#loadBar').style.display = 'none'; $('#loadSub').style.display = 'none'; $('#startBtn').style.display = ''; $('#howto').style.display = ''; $('#lvls').style.display = ''; $('#maps').style.display = ''; const px = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1); if (this.quality === 'high' && px >= 1500 && (navigator.deviceMemory || 8) >= 8 && !this.big) { this.big = true; Assets.loadBig(); } },
+  ready() { $('#loadBar').style.display = 'none'; $('#loadSub').style.display = 'none'; $('#startBtn').style.display = ''; $('#howto').style.display = ''; $('#lvls').style.display = ''; $('#maps').style.display = ''; const px = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1); if (this.quality === 'high' && px >= 1500 && (navigator.deviceMemory || 8) >= 8 && Date.now() - store.get('lite', 0) > 864e5 && !/#gpu/.test(location.hash) && !this.big) { this.big = true; Assets.loadBig(); } },
   applyQuality() {
     const q = this.quality, dpr = window.devicePixelRatio || 1;
     this.renderer.setPixelRatio(q === 'high' ? Math.min(dpr, 1.5) : Math.min(dpr, 1.35));
@@ -2825,6 +2881,21 @@ const Game = {
     for (const c of [this.camera, Weapons.vmCam]) { c.aspect = w / h; c.updateProjectionMatrix(); }
     this.baseFov = w / h < 1.3 ? CFG.fovY + 10 : CFG.fovY; this.camera.fov = this.baseFov * (1 - 0.45 * (Weapons.adsT || 0)); this.camera.updateProjectionMatrix();
   },
+  // ===== حماية الصفحة من الإغلاق =====
+  // الانخفاض بزر Ctrl مع المشي بزر W هو نفسه اختصار المتصفح لإغلاق الصفحة، فكانت تُغلق في وسط اللعب.
+  // في ملء الشاشة تُحجز لوحة المفاتيح للعبة فلا يعمل أي اختصار، وحيث لا يمكن الحجز (داخل الدرس مثلاً) يسأل المتصفح قبل الإغلاق
+  guard(on) { window.onbeforeunload = on && !Touch.enabled ? (e) => { e.preventDefault(); e.returnValue = ''; return ''; } : null; },
+  lockKeys(on) { try { const k = navigator.keyboard; if (k && k.lock) { if (on) k.lock().catch(() => {}); else k.unlock(); } } catch (e) { /* */ } },
+  enterFullscreen() {
+    if (inLesson || Touch.enabled || this.testMode) return; const de = document.documentElement, on = () => { if (this.state === 'playing') this.lockKeys(true); };
+    try { if (document.fullscreenElement) { on(); return; } const p = de.requestFullscreen && de.requestFullscreen({ navigationUI: 'hide' }); if (p && p.then) p.then(on).catch(() => {}); } catch (e) { /* */ }
+  },
+  exitFullscreen() { this.lockKeys(false); try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) { /* */ } },
+  // توقفت بطاقة الرسوم (ذاكرة ممتلئة أو تعريف أُعيد تشغيله): نعيد فتح اللعبة وحدنا بالصور الأخفّ بدل شاشة سوداء
+  onGpuLost() {
+    if (this.lost) return; this.lost = true; const n = +(/#gpu(\d)/.exec(location.hash) || [0, 0])[1]; store.set('lite', Date.now()); this.guard(false); Input.unlock();
+    if (n < 2) { location.hash = 'gpu' + (n + 1); setTimeout(() => location.reload(), 400); return; } this.state = 'done'; post({ t: 'fail' }); $('#loading').classList.remove('hide'); $('#loading').innerHTML = '<div class="lerr">توقفت بطاقة الرسوم في هذا الجهاز. أغلق البرامج الأخرى ثم افتح اللعبة من جديد.</div>';
+  },
   start() {
     SFX.init(); SFX.resume(); SFX.startAmbience(); SFX.duckInit(); this.slowT = 0;
     $('#loading').classList.add('hide'); $('#end').classList.remove('show'); $('#pause').classList.remove('show');
@@ -2832,17 +2903,17 @@ const Game = {
     Planes.reset(); Projectiles.clear(); FX.clear(); Touch.reset(); Player.reset(); Player.pitch = 0.3; Weapons.setup();
     HUD.reset(); HUD.show(true); this.state = 'playing'; this.last = performance.now();
     this.updateGame(0.016); this.updateGame(0.016); // وضعية السلاح قبل أول صورة
-    window.focus(); if (!this.testMode) Input.lock();
+    window.focus(); if (!this.testMode) Input.lock(); this.guard(true); this.enterFullscreen();
     post({ t: 'start' });
   },
   pause() {
     if (this.state !== 'playing') return;
-    this.state = 'paused'; Input.down.clear(); Input.fireHeld = Input.adsHeld = false; Touch.reset(); SFX.stopGuns(); Input.unlock();
+    this.state = 'paused'; Input.down.clear(); Input.fireHeld = Input.adsHeld = false; Touch.reset(); SFX.stopGuns(); Input.unlock(); this.lockKeys(false);
     $('#pause').classList.add('show'); $('#sensVal').textContent = Input.sens.toFixed(2); $('#sens').value = Input.sens;
   },
   resume() {
     if (this.state !== 'paused') return;
-    $('#pause').classList.remove('show'); this.state = 'playing'; SFX.resume(); window.focus(); if (!this.testMode) Input.lock(); this.last = performance.now();
+    $('#pause').classList.remove('show'); this.state = 'playing'; SFX.resume(); window.focus(); if (!this.testMode) Input.lock(); this.enterFullscreen(); this.last = performance.now();
   },
   shootRay(o, d, dmg) {
     const ph = Planes.raycast(o, d, 400), wh = worldRaycast(o, d, ph ? ph.t : 400);
@@ -2868,6 +2939,7 @@ const Game = {
       this.unlockedT = canRun || Touch.portrait ? 0 : (this.unlockedT || 0) + raw;
       $('#clickToPlay').classList.toggle('show', this.unlockedT > 0.4);
       if (['playing', 'down', 'ending'].includes(this.state) && canRun && (!this.testMode || this.autoRun)) this.updateGame(dt);
+      else if (this.state === 'done') { Planes.update(dt); FX.update(dt); } // بعد انتهاء اللعبة يكمل آخر حطام اختفاءه ويسكت صوت ناره
       if (this.state !== 'paused' && this.state !== 'wait' || !this.drawn) { this.render(); this.drawn = true; }
     } catch (e) { console.error(e); }
     Input.endFrame();
@@ -2879,7 +2951,7 @@ const Game = {
     const fov = this.baseFov * (1 - 0.45 * Weapons.adsT);
     if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     this.camera.updateMatrixWorld();
-    Weapons.update(dt); Planes.update(dt); Projectiles.update(dt); FX.update(dt); HUD.update(real); Post.update(real); World.update(dt); SFX.listener(this.camera);
+    Weapons.update(dt); Planes.update(dt, real); Projectiles.update(dt); FX.update(dt); HUD.update(real); Post.update(real); World.update(dt); SFX.listener(this.camera);
     if (this.state === 'down') { this.endT -= dt; if (this.endT <= 0) this.revive(); }
     else if (this.state === 'ending') { this.endT -= dt; if (this.endT <= 0) this.finish(); }
   },
