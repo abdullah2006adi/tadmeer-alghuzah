@@ -749,7 +749,7 @@ const Assets = {
   init() { this.loader = new THREE.GLTFLoader(); this.loader.setMeshoptDecoder(THREE.MeshoptDecoder); },
   async get(name, type) {
     for (let k = 0; ; k++) {
-      try { const r = await fetch('assets/' + name + '?v=2612310828'); if (!r.ok) throw new Error(r.status); return await r[type || 'arrayBuffer'](); }
+      try { const r = await fetch('assets/' + name + '?v=2612311039'); if (!r.ok) throw new Error(r.status); return await r[type || 'arrayBuffer'](); }
       catch (e) { if (k >= 2) throw new Error('تعذّر تنزيل ملفات اللعبة، تأكد من الاتصال ثم أعد المحاولة'); await new Promise((s) => setTimeout(s, 700 * (k + 1))); }
     }
   },
@@ -2752,7 +2752,8 @@ const Game = {
     const clean = !!nade || p.tried.length === 1; if (clean && this.res[p.k] !== true) this.first++; this.res[p.k] = clean;
     HUD.progress(); SFX.correct(); post({ t: 'ok' });
     HUD.toast(clean ? pick(['إجابة صحيحة! أحسنت', 'ممتاز! إصابة موفّقة', 'رائع! أحسنت']) : 'صحيح! انتبه من المرة الأولى', 'ok');
-    Player.health = Math.min(100, Player.health + 15); HUD.health(); Planes.spawnT = 4.2; if (p.k === this.k) { if (this.state === 'ending') this.endT = Math.max(this.endT, 4.6); else this.checkEnd(5.2); }
+    Planes.spawnT = 4.2; // إسقاط الطائرة لا يزيد نقاط الحياة
+    if (p.k === this.k) { if (this.state === 'ending') this.endT = Math.max(this.endT, 4.6); else this.checkEnd(5.2); }
   },
   onWrong(p) {
     this.res[this.k] = false; HUD.progress(); SFX.wrong(); post({ t: 'bad' });
@@ -2899,11 +2900,18 @@ const Game = {
   pause() {
     if (this.state !== 'playing') return;
     this.state = 'paused'; Input.down.clear(); Input.fireHeld = Input.adsHeld = false; Touch.reset(); SFX.stopGuns(); Input.unlock(); this.lockKeys(false);
-    $('#pause').classList.add('show'); $('#sensVal').textContent = Input.sens.toFixed(2); $('#sens').value = Input.sens;
+    this.soundLabel(); $('#pause').classList.add('show'); $('#sensVal').textContent = Input.sens.toFixed(2); $('#sens').value = Input.sens;
   },
   resume() {
     if (this.state !== 'paused') return;
     $('#pause').classList.remove('show'); this.state = 'playing'; SFX.resume(); window.focus(); if (!this.testMode) Input.lock(); this.enterFullscreen(); this.last = performance.now();
+  },
+  soundLabel() { $('#pSndBtn').textContent = SFX.enabled ? '🔊 الصوت: يعمل' : '🔇 الصوت: مغلق'; },
+  // من قائمة الإيقاف إلى شاشة البداية: اختيار الخريطة والمستوى
+  home() {
+    if (this.state !== 'paused' && this.state !== 'done') return;
+    this.state = 'wait'; this.guard(false); this.exitFullscreen(); SFX.stopGuns(); Planes.reset(); Projectiles.clear(); FX.clear(); Weapons.setup(); HUD.reset(); HUD.show(false);
+    $('#pause').classList.remove('show'); $('#end').classList.remove('show'); $('#loading').classList.remove('hide');
   },
   shootRay(o, d, dmg) {
     const ph = Planes.raycast(o, d, 400), wh = worldRaycast(o, d, ph ? ph.t : 400);
@@ -2952,11 +2960,11 @@ const Game = {
   bindUI() {
     const click = (sel, fn) => $$(sel).forEach((e) => e.addEventListener('click', (ev) => { SFX.init(); SFX.resume(); fn(ev, e); }));
     click('#startBtn', () => this.start()); click('#againBtn', () => { this.setQuestions(DEMO); this.start(); });
-    click('#resumeBtn', () => this.resume());
+    click('#resumeBtn', () => this.resume()); click('#homeBtn', () => this.home()); click('#restartBtn', () => this.start());
     const mark = () => $$('.lv').forEach((e) => e.classList.toggle('on', e.dataset.l === this.level)); mark();
     click('.lv', (ev, e) => { this.level = e.dataset.l; store.set('lvl', this.level); mark(); SFX.uiSelect(); });
     $$('.mp').forEach((e) => e.classList.toggle('on', e.dataset.m === World.key)); click('.mp', (ev, e) => { SFX.uiSelect(); pickMap(e.dataset.m); });
-    click('#pSndBtn', (ev, e) => { SFX.setEnabled(!SFX.enabled); e.textContent = SFX.enabled ? '🔊 الصوت' : '🔇 الصوت'; });
+    click('#pSndBtn', (ev, e) => { SFX.setEnabled(!SFX.enabled); this.soundLabel(); });
     $('#sens').addEventListener('input', (e) => { Input.sens = parseFloat(e.target.value); store.set('sens', Input.sens); $('#sensVal').textContent = Input.sens.toFixed(2); });
   },
 };
