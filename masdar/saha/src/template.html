@@ -134,8 +134,8 @@ body.touch #health,body.touch #wpanel{display:none}
 .tb{position:absolute;border-radius:50%;background:rgba(10,12,16,.36);border:2px solid rgba(255,255,255,.42);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.25);transition:transform .08s,background .08s}
 .tb svg{width:52%;height:52%;filter:drop-shadow(0 1px 2px rgba(0,0,0,.65));pointer-events:none}
 .tb.on{color:#ffd23f;border-color:#ffd23f;background:rgba(40,32,8,.5)}
-#tFire svg{width:44%;height:44%}#tFireL svg{width:46%;height:46%}
-#tFire.on,#tFireL.on{color:#fff;border-color:#fff;background:rgba(255,255,255,.24);transform:scale(.95)}
+#tFire svg{width:44%;height:44%}
+#tFire.on{color:#fff;border-color:#fff;background:rgba(255,255,255,.24);transform:scale(.95)}
 #tCancel{display:none;border-color:rgba(255,110,90,.7);color:#ffb2a6}#tCancel.show{display:flex}
 #tNade.off{opacity:.28}
 #tJoy{position:absolute;border-radius:50%;border:2px solid rgba(255,255,255,.32);background:radial-gradient(circle,rgba(255,255,255,.05),rgba(255,255,255,.13));pointer-events:none}
@@ -412,12 +412,8 @@ body.touch #aimtip{font-size:14px}
 <div id="touch">
   <div id="tJoy"><div id="tKnob"></div></div>
   <div class="tb" id="tSprint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="3.8" r="2.1" fill="currentColor" stroke="none"/><path d="M8 9.5l4-2.4 3 2.8 3 .6"/><path d="M12 7.1l-1.6 6 3.6 2.6-1 5.6"/><path d="M10.4 13.1l-2.4 3.4-4 .5"/></svg></div>
-  <div class="tb" id="tFireL"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1.5c-2.2 2.3-3.3 4.9-3.3 7.7V17h6.6V9.2c0-2.8-1.1-5.4-3.3-7.7z"/><rect x="8" y="18.2" width="8" height="4" rx="1"/></svg></div>
   <div class="tb" id="tFire"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1.5c-2.2 2.3-3.3 4.9-3.3 7.7V17h6.6V9.2c0-2.8-1.1-5.4-3.3-7.7z"/><rect x="8" y="18.2" width="8" height="4" rx="1"/></svg></div>
-  <div class="tb" id="tScope"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7.5"/><path d="M12 1.5v6M12 16.5v6M1.5 12h6M16.5 12h6"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/></svg></div>
   <div class="tb" id="tJump"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l7.5 8.2h-4.6V15H9.1v-3.8H4.5z"/><rect x="6" y="18" width="12" height="2.6" rx="1.3"/></svg></div>
-  <div class="tb" id="tCrouch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="14.5" cy="4.6" r="2.4" fill="currentColor" stroke="none"/><path d="M13.5 8.2l-3 5 4.5 2.6-2 5.2"/><path d="M12.6 10.2l4.4 1.6"/><path d="M10.5 13.2l-3.6 1.4 1 6"/></svg></div>
-  <div class="tb" id="tProne"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="14" r="2.3" fill="currentColor" stroke="none"/><path d="M7 15h9l5 1.4"/><path d="M8.2 15l2.2-3.6h4"/></svg></div>
   <div class="tb" id="tReload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M17.6 2.8v4.6H13"/><rect x="10" y="9" width="4" height="7" rx="0.8" fill="currentColor" stroke="none"/></svg></div>
   <div class="tb" id="tNade"><svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="11" cy="15.5" rx="6.3" ry="6.8"/><rect x="8.3" y="4.5" width="5.4" height="4" rx="0.8"/><path d="M13.5 5.4h6v1.9h-6z"/><circle cx="6.2" cy="5.6" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></div>
   <div class="tb" id="tCancel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></div>

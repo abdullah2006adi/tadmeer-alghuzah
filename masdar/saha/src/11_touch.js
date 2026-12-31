@@ -1,7 +1,7 @@
 // ===================== التحكم باللمس بنمط ببجي موبايل =====================
 const Touch = {
   enabled: false, moveX: 0, moveY: 0, stance: 0, ads: false, sprint: false, sprintLock: false,
-  joyId: null, lookId: null, fireId: null, fireLId: null,
+  joyId: null, lookId: null, fireId: null,
   jcx: 0, jcy: 0, R: 60, lx: 0, ly: 0, fx: 0, fy: 0, armed: false, prevWeapon: null,
   init() {
     if (window.matchMedia && matchMedia('(pointer: coarse)').matches) this.enable();
@@ -31,20 +31,17 @@ const Touch = {
       e.style.left = (cx - d / 2) + 'px'; e.style.top = (cy - (h || d) / 2) + 'px';
     };
     // اليمين
-    put('tFire', W - 128 * s, H - 158 * s, 94 * s);
-    put('tScope', W - 46 * s, H - 246 * s, 58 * s);
-    put('tJump', W - 42 * s, H - 152 * s, 56 * s);
-    put('tCrouch', W - 112 * s, H - 46 * s, 54 * s);
-    put('tProne', W - 42 * s, H - 46 * s, 54 * s);
+    put('tFire', W - 84 * s, H - 82 * s, 141 * s); // زر الإطلاق الكبير في الزاوية السفلى، والقفز فوقه
+    put('tJump', W - 48 * s, H - 196 * s, 56 * s);
     put('tReload', W - 182 * s, H - 46 * s, 50 * s);
-    put('tNade', W - 250 * s, H - 46 * s, 50 * s);
+    // في الشاشات الضيقة والآيباد لا يتسع الصف للقنبلة بجانب خانات السلاح (كانت تختفي تحتها) فتصعد فوق زر التعبئة
+    const tight = W < 800 * s; put('tNade', W - (tight ? 184 : 250) * s, H - (tight ? 112 : 46) * s, 50 * s);
     put('tCancel', W - 250 * s, H - 108 * s, 42 * s);
     // اليسار
     this.R = 60 * s;
-    this.jx0 = 132 * s; this.jy0 = H - 122 * s;
+    this.jx0 = 76 * s; this.jy0 = H - 74 * s; // في الزاوية السفلى
     put('tJoy', this.jx0, this.jy0, this.R * 2);
     put('tSprint', this.jx0, this.jy0 - this.R - 52 * s, 46 * s);
-    put('tFireL', 150 * s, H - 262 * s, 66 * s);
     put('tPause', 30 * s, 30 * s, 40 * s);
     // الأسفل: خانات الأسلحة والعداد
     const sl = $('#mSlots');
@@ -104,13 +101,7 @@ const Touch = {
       I.fireHeld = true; I.firePressed = true;
       this.fireId = t.identifier; this.fx = t.clientX; this.fy = t.clientY;
       b.classList.add('on');
-    } else if (id === 'tFireL') {
-      I.fireHeld = true; I.firePressed = true;
-      this.fireLId = t.identifier; b.classList.add('on');
-    } else if (id === 'tScope') { this.ads = !this.ads; }
-    else if (id === 'tJump') I.pressed.add('Space');
-    else if (id === 'tCrouch') this.setStance(this.stance === 1 ? 0 : 1);
-    else if (id === 'tProne') this.setStance(this.stance === 2 ? 0 : 2);
+    } else if (id === 'tJump') I.pressed.add('Space');
     else if (id === 'tReload') I.pressed.add('KeyR');
     else if (id === 'tNade') {
       if (!Weapons.hasGrenade) HUD.hint('استعملت قنبلتك الوحيدة', 1.6);
@@ -164,12 +155,11 @@ const Touch = {
         }
         this.armed = false;
       } else if (t.identifier === this.lookId) this.lookId = null;
-      else if (t.identifier === this.fireId) { this.fireId = null; $('#tFire').classList.remove('on'); if (this.fireLId === null) Input.fireHeld = false; }
-      else if (t.identifier === this.fireLId) { this.fireLId = null; $('#tFireL').classList.remove('on'); if (this.fireId === null) Input.fireHeld = false; }
+      else if (t.identifier === this.fireId) { this.fireId = null; $('#tFire').classList.remove('on'); Input.fireHeld = false; }
     }
   },
   reset() {
-    this.joyId = this.lookId = this.fireId = this.fireLId = null;
+    this.joyId = this.lookId = this.fireId = null;
     this.moveX = this.moveY = 0; this.sprint = false; this.sprintLock = false; this.armed = false;
     this.ads = false;
     if (Input) Input.fireHeld = false;
