@@ -21,7 +21,7 @@ const Input = {
       this.down.delete(e.code);
     }, { capture: true });
     window.addEventListener('blur', () => { this.down.clear(); this.fireHeld = false; this.adsHeld = false; if (Game.state === 'playing' && !Game.testMode) Game.pause(); });
-    document.addEventListener('contextmenu', (e) => { if (Game.state !== 'menu' || e.target.tagName === 'CANVAS') e.preventDefault(); });
+    document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('input,textarea')) return; if (Game.state !== 'menu' || e.target.tagName === 'CANVAS') e.preventDefault(); });
     window.addEventListener('mousedown', (e) => {
       if (!Game.inPlay()) return;
       if (!this.locked && !this.fallback && !Game.testMode) { this.lock(); return; }

@@ -36,3 +36,22 @@ body.touch #progress{left:64px}
 .mp{position:relative;width:206px;height:104px;padding:0;border-radius:12px;border:3px solid rgba(255,255,255,.4);overflow:hidden;background:#0b0d10;cursor:pointer}.mp i{position:absolute;inset:0;background:center/cover no-repeat}.mp[data-m=town] i{background-image:url(assets/map_town.webp)}.mp[data-m=base] i{background-image:url(assets/map_base.webp)}
 .mp b{position:absolute;left:0;right:0;bottom:0;padding:12px 6px 4px;font:800 17px Cairo,Tahoma,sans-serif;color:#fff;background:linear-gradient(180deg,transparent,rgba(4,6,8,.86));text-shadow:0 2px 6px #000}.mp:hover{border-color:#fff}.mp.on{border-color:#ffcf4a;box-shadow:0 0 0 2px rgba(255,207,74,.35),0 8px 26px rgba(0,0,0,.5)}.mp.on b{color:#ffcf4a}.mp:focus-visible{outline:3px solid #fff}
 @media (max-height:540px){.mp{width:138px;height:62px;border-width:2px}.mp b{font-size:13px;padding:8px 4px 2px}#maps{gap:10px}}
+
+/* ===== تحرير الأسئلة ===== */
+#go{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap}
+#editBtn{font:800 20px Cairo,Tahoma,sans-serif;padding:8px 26px;border-radius:14px;border:2px solid rgba(255,255,255,.45);background:rgba(10,14,18,.6);color:#fff;cursor:pointer}#editBtn:hover{border-color:#fff}#editBtn:focus-visible{outline:3px solid #fff}
+.qnum{font-weight:800;font-size:15px;white-space:nowrap}.qnum i{font-style:normal;color:#3ee07a;margin-inline-start:6px}
+#qedit{position:fixed;inset:0;z-index:150;display:none;flex-direction:column;background:#10151c;padding:max(14px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 0 max(20px,env(safe-area-inset-left))}#qedit.show{display:flex}
+.qehead{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.qehead h2{margin:0;margin-inline-end:auto;font-size:26px;font-weight:900}
+#qeMsg{min-height:26px;padding:4px 2px;font-weight:700;font-size:15px;color:#c9d2dc}#qeMsg.bad{color:#ff9d8f}#qeMsg.ok{color:#5fe394}
+.qescroll{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;padding-bottom:30px}.qetable{min-width:700px}
+.qecols,.qrow{display:grid;grid-template-columns:30px minmax(0,2.3fr) repeat(3,minmax(0,1fr)) 36px;gap:8px;align-items:center}
+.qecols{position:sticky;top:0;z-index:1;background:#10151c;padding:4px 0 6px;font-weight:800;font-size:14px;color:#aab6c2}
+.qrow{margin-bottom:8px}.qrow b{text-align:center;color:#8c99a6;font-weight:800}
+.qrow input{width:100%;box-sizing:border-box;font:700 16px Cairo,Tahoma,sans-serif;padding:7px 10px;border-radius:9px;border:1.5px solid #3a4653;background:#1a212b;color:#fff;text-align:right}.qrow input.good{border-color:#2c8f58}.qrow input::placeholder{color:#71808f;font-weight:600}
+.qrow input:focus{outline:2px solid #ffcf4a;outline-offset:0;border-color:#ffcf4a}.qrow input.bad{border-color:#ff6a5a;background:#341b1c}
+.qdel{width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:#a5b0bb;font-size:17px;cursor:pointer}.qdel:hover,.qdel:focus-visible{background:#47201f;color:#ffb3a8}
+#qeAdd{display:block;width:calc(100% - 82px);margin:4px 38px 0 44px;padding:2px 0 4px;font:900 28px/1.2 Cairo,Tahoma,sans-serif;border:2px dashed #55626f;border-radius:10px;background:transparent;color:#ffcf4a;cursor:pointer}#qeAdd:hover,#qeAdd:focus-visible{border-color:#ffcf4a;background:rgba(255,207,74,.08)}
+.qehint{font-size:14px;color:#9aa7b4;margin:12px 44px;text-align:right}
+@media (max-height:540px){#editBtn{font-size:15px;padding:3px 16px;border-radius:12px}.qehead h2{font-size:19px}.qehead{gap:7px}#qedit{padding-top:8px}#qeMsg{font-size:13px;min-height:22px;padding:2px}.qrow{margin-bottom:6px}.qrow input{padding:4px 8px}.qnum{font-size:12px}#qeAdd{font-size:22px}}
+@media (max-width:620px){.qehead h2{width:100%}.qehead .btn{font-size:15px;padding:6px 12px}}

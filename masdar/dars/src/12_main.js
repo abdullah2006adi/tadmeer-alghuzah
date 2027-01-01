@@ -8,7 +8,8 @@ const Game = {
   inPlay() { return this.state === 'playing'; },
   // تجهيز الأسئلة: ثلاثة خيارات على الأكثر (الصحيح وخياران)، مخلوطة في كل مرة
   setQuestions(cfg) {
-    this.rounds = shuffle((cfg.rounds || []).filter((r) => r && Array.isArray(r.opts) && r.opts.length > 1 && r.opts[r.a] !== undefined)).slice(0, 5).map((r) => {
+    const mix = cfg.all ? (a) => a : shuffle; // أسئلة صاحب اللعبة تأتي كلها بترتيبها
+    this.rounds = mix((cfg.rounds || []).filter((r) => r && Array.isArray(r.opts) && r.opts.length > 1 && r.opts[r.a] !== undefined)).slice(0, cfg.all ? 500 : 5).map((r) => {
       const opt = (o) => (typeof o === 'string' ? { t: o } : { t: o.t || '', e: o.e || '' });
       const wrong = shuffle(r.opts.filter((_, i) => i !== r.a)).slice(0, 2), all = shuffle([r.opts[r.a], ...wrong]);
       return { q: optText({ t: r.q }).replace(/«\s*»\s*/g, ''), pic: r.pic || '', opts: all.map(opt), a: all.indexOf(r.opts[r.a]) };
@@ -110,7 +111,7 @@ const Game = {
       else if (m.t === 'pause') this.pause();
       else if (m.t === 'resume' && this.state === 'paused' && Touch.enabled) this.resume();
     });
-    if (inLesson) post({ t: 'ready' }); else { this.setQuestions(DEMO); this.ready(); }
+    if (inLesson) post({ t: 'ready' }); else { this.setQuestions(Questions.source()); this.ready(); }
   },
   // بطاقة الرسوم تجهّز كل الخامات معاً في الخلفية، فيقصر الانتظار عند أول فتح
   async prebuild() {
@@ -119,7 +120,7 @@ const Game = {
   },
   // رسم كل مؤثر مرة واحدة خلف شاشة التحميل حتى لا تتقطع الصورة عند أول انفجار
   warm() { const p = new V3(0, 3, -12); for (const k in FLIP) FX.shot(k, p, 3); for (const s of FX.shots) if (s.live) s.step(0.4); FX.puffs.spawn({ x: 0, y: 3, z: -12, h: 1 }); FX.burst(p, 4, 3); FX.planeFlash(p, 1); FX.burn(p, 2); FX.tracer(new V3(0, 3, -10), new V3(0, 3, -20)); FX.update(0.016); const m = Planes.burnMaterial(), q = new THREE.Mesh(Planes.partGeo.tail, m); q.position.copy(p); this.scene.add(q); this.warmQ = q; Weapons.flash.visible = true; requestAnimationFrame(() => { this.scene.remove(q); }); },
-  ready() { $('#loadBar').style.display = 'none'; $('#loadSub').style.display = 'none'; $('#startBtn').style.display = ''; $('#howto').style.display = ''; $('#lvls').style.display = ''; $('#maps').style.display = ''; const px = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1); if (this.quality === 'high' && px >= 1500 && (navigator.deviceMemory || 8) >= 8 && Date.now() - store.get('lite', 0) > 864e5 && !/#gpu/.test(location.hash) && !this.big) { this.big = true; Assets.loadBig(); } },
+  ready() { $('#loadBar').style.display = 'none'; $('#loadSub').style.display = 'none'; $('#startBtn').style.display = ''; $('#editBtn').style.display = inLesson ? 'none' : ''; $('#howto').style.display = ''; $('#lvls').style.display = ''; $('#maps').style.display = ''; const px = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1); if (this.quality === 'high' && px >= 1500 && (navigator.deviceMemory || 8) >= 8 && Date.now() - store.get('lite', 0) > 864e5 && !/#gpu/.test(location.hash) && !this.big) { this.big = true; Assets.loadBig(); } },
   applyQuality() {
     const q = this.quality, dpr = window.devicePixelRatio || 1;
     this.renderer.setPixelRatio(q === 'high' ? Math.min(dpr, 1.5) : Math.min(dpr, 1.35));
@@ -226,7 +227,7 @@ const Game = {
   },
   bindUI() {
     const click = (sel, fn) => $$(sel).forEach((e) => e.addEventListener('click', (ev) => { SFX.init(); SFX.resume(); fn(ev, e); }));
-    click('#startBtn', () => this.start()); click('#againBtn', () => { this.setQuestions(DEMO); this.start(); });
+    click('#startBtn', () => this.start()); click('#againBtn', () => { this.setQuestions(Questions.source()); this.start(); }); Editor.init();
     click('#resumeBtn', () => this.resume()); click('#homeBtn', () => this.home()); click('#restartBtn', () => this.start());
     const mark = () => $$('.lv').forEach((e) => e.classList.toggle('on', e.dataset.l === this.level)); mark();
     click('.lv', (ev, e) => { this.level = e.dataset.l; store.set('lvl', this.level); mark(); SFX.uiSelect(); });
